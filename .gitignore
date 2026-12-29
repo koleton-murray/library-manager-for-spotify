@@ -1,0 +1,17 @@
+# Secrets & Spotify OAuth cache
+.env
+.cache
+.cache-*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/

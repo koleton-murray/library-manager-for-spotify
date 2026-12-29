@@ -1,0 +1,211 @@
+import html
+import streamlit as st
+from core.auth import get_spotify_client, get_current_user
+from core.tracks import fetch_editable_playlists, get_playlist_count
+
+st.set_page_config(page_title="Spotify Library Manager", page_icon="🎵", layout="centered")
+
+top_page = st.Page("pages/my_stats.py", title="My Stats", icon="📊")
+
+sync_page = st.Page("pages/sync_liked_songs.py", title="Sync Liked Songs", icon="🔄")
+copy_page = st.Page("pages/copy_songs.py", title="Copy Songs", icon="📋")
+shared_page = st.Page("pages/remove_shared_songs.py", title="Remove Shared Songs", icon="🔀")
+
+dedup_page = st.Page("pages/dedup_playlists.py", title="Remove Duplicate Songs", icon="✨")
+clean_page = st.Page("pages/clean_unavailable.py", title="Remove Unavailable Songs", icon="🚫")
+
+editor_page = st.Page("pages/playlist_editor.py", title="Playlist Editor", icon="✏️")
+export_page = st.Page("pages/export_playlists.py", title="Export Playlists", icon="📤")
+import_page = st.Page("pages/import_playlist.py", title="Import Playlist", icon="📥")
+
+TOOL_GROUPS = {
+    "Insights": [
+        (top_page, "View your top tracks and artists over time with charts, and save snapshots as playlists."),
+    ],
+    "Between Playlists": [
+        (sync_page, "Mirror your Liked Songs into a shareable playlist so friends can listen along."),
+        (copy_page, "Copy unique songs from one playlist into another without adding duplicates."),
+        (shared_page, "Remove songs from one playlist if they already exist in another—leaving only the unique tracks behind."),
+    ],
+    "Single Playlist": [
+        (dedup_page, "Find and remove duplicate tracks in any playlist."),
+        (clean_page, "Clear out grayed-out or region-restricted songs from any playlist."),
+    ],
+    "Manage & Backup": [
+        (editor_page, "Edit playlist names and descriptions, bulk-toggle visibility, or clean up empty playlists."),
+        (export_page, "Back up playlists to CSV or JSON files (bundles into a ZIP for multiple playlists)."),
+        (import_page, "Restore a playlist from a CSV/JSON backup or paste a list of songs to match and import."),
+    ],
+}
+
+def load_library_overview(sp):
+    playlists = fetch_editable_playlists(sp)
+    liked_total = sp.current_user_saved_tracks(limit=1).get("total", 0)
+    return {
+        "playlists": playlists,
+        "liked_total": liked_total,
+    }
+
+def home_page():
+    sp = get_spotify_client()
+    user = get_current_user(sp)
+
+    if "library_overview" not in st.session_state:
+        with st.spinner("Loading your Spotify library..."):
+            overview = load_library_overview(sp)
+            st.session_state.library_overview = overview
+            st.session_state.playlists = overview["playlists"]
+
+    overview = st.session_state.library_overview
+    playlists = st.session_state.playlists
+
+    st.info(
+        "**Heads up:** Spotify enforces a strict 24-hour API rate limit for personal apps. "
+        "Use the app carefully—avoid rapid clicking or refreshing repeatedly to stay under the limit.",
+        icon="ℹ️",
+    )
+
+    # --- Home Header ---
+    header_cols = st.columns([4, 1], vertical_alignment="center")
+    with header_cols[0]:
+        st.title("Library Overview")
+    with header_cols[1]:
+        if st.button("↻ Refresh", width="stretch"):
+            with st.spinner("Refreshing..."):
+                overview = load_library_overview(sp)
+                st.session_state.library_overview = overview
+                st.session_state.playlists = overview["playlists"]
+            st.rerun()
+
+    # --- Library Stats ---
+    public_count = sum(1 for p in playlists if p.get("public"))
+    private_count = sum(1 for p in playlists if not p.get("public"))
+    total_pl_tracks = sum(c for p in playlists if isinstance((c := get_playlist_count(p)), int))
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Liked Songs", f"{overview['liked_total']:,}")
+    m2.metric("Editable Playlists", len(playlists))
+    m3.metric("Public / Private", f"{public_count} / {private_count}")
+    m4.metric("Tracks in Playlists", f"{total_pl_tracks:,}")
+
+    # --- Collapsible Playlist Cards ---
+    COLS_PER_ROW = 2  # Change to 3 for a tighter grid
+    with st.expander(f"View all {len(playlists)} editable playlists", expanded=False):
+        st.caption("🌐 Public  •  🔒 Private  •  🤝 Collaborative")
+        for i in range(0, len(playlists), COLS_PER_ROW):
+            cols = st.columns(COLS_PER_ROW)
+            for col, p in zip(cols, playlists[i:i + COLS_PER_ROW]):
+                if p.get("collaborative"):
+                    vis_emoji = "🤝"
+                elif p.get("public"):
+                    vis_emoji = "🌐"
+                else:
+                    vis_emoji = "🔒"
+
+                pl_images = p.get("images") or []
+                thumb_url = pl_images[-1]["url"] if pl_images else None
+                pl_url = (p.get("external_urls") or {}).get("spotify")
+                count = get_playlist_count(p)
+                pl_name = html.escape(p["name"])
+
+                thumb_html = (
+                    f'<img src="{thumb_url}" style="width:44px; height:44px; object-fit:cover; border-radius:4px; flex-shrink:0; display:block;" />'
+                    if thumb_url
+                    else '<div style="width:44px; height:44px; border-radius:4px; background:rgba(255,255,255,0.08); display:flex; align-items:center; justify-content:center; font-size:1.1rem; flex-shrink:0;">🎵</div>'
+                )
+                title_html = (
+                    f'<a href="{pl_url}" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none; font-weight:600;">{pl_name}</a>'
+                    if pl_url
+                    else f'<span style="font-weight:600;">{pl_name}</span>'
+                )
+
+                with col:
+                    with st.container(border=True):
+                        st.html(
+                            f"""
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                {thumb_html}
+                                <div style="min-width:0;">
+                                    <div style="line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{title_html}</div>
+                                    <div style="font-size:0.82rem; opacity:0.65; margin-top:2px;">{vis_emoji} {count} tracks</div>
+                                </div>
+                            </div>
+                            """
+                        )
+
+    st.divider()
+
+    # --- Tool Cards ---
+    st.header("Tools")
+    for group_name, tools in TOOL_GROUPS.items():
+        st.subheader(group_name)
+        for page, description in tools:
+            with st.container(border=True):
+                c1, c2 = st.columns([4, 1], vertical_alignment="center")
+                with c1:
+                    st.markdown(f"**{page.icon} {page.title}**")
+                    st.caption(description)
+                with c2:
+                    st.page_link(page, label="Open →", width="stretch")
+
+pg = st.navigation({
+    "": [
+        st.Page(home_page, title="Spotify Library Manager", icon="🎵", default=True),
+    ],
+    "Insights": [top_page],
+    "Between Playlists": [sync_page, copy_page, shared_page],
+    "Single Playlist": [dedup_page, clean_page],
+    "Manage & Backup": [editor_page, export_page, import_page],
+})
+
+# --- Global Top Bar (appears on every page) ---
+sp_nav = get_spotify_client()
+nav_user = get_current_user(sp_nav)
+nav_name = html.escape(nav_user.get("display_name") or nav_user["id"])
+nav_url = (nav_user.get("external_urls") or {}).get("spotify")
+nav_imgs = nav_user.get("images") or []
+nav_avatar = (
+    f'<img src="{nav_imgs[0]["url"]}" style="width:28px; height:28px; border-radius:50%; object-fit:cover; display:block;" />'
+    if nav_imgs
+    else '<span style="font-size:1.1rem;">🎵</span>'
+)
+nav_user_html = (
+    f'<a href="{nav_url}" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none;">{nav_name}</a>'
+    if nav_url
+    else nav_name
+)
+
+st.html(
+    f"""
+    <style>
+        [data-testid="stSidebarNavSeparator"] {{
+            border-top: 1px solid rgba(250, 250, 250, 0.2);
+            margin: 0.5rem 0;
+        }}
+    </style>
+    <div style="display:flex; align-items:center; justify-content:space-between;
+                padding:4px 0 12px 0; border-bottom:1px solid rgba(250,250,250,0.12); margin-bottom:14px;">
+        <div style="font-weight:700; font-size:1.05rem;">🎵 Spotify Library Manager</div>
+        <div style="display:flex; align-items:center; gap:8px; font-size:0.9rem; opacity:0.85;">
+            {nav_avatar}
+            <span>{nav_user_html}</span>
+        </div>
+    </div>
+    """
+)
+
+if st.session_state.get("demo_mode"):
+    col_msg, col_btn = st.columns([4, 1], vertical_alignment="center")
+    with col_msg:
+        reason = st.session_state.get("demo_reason", "Rate limit reached")
+        st.warning(f"**Demo Mode** — Running on dummy data ({reason}).")
+    with col_btn:
+        if st.button("Retry Live", width="stretch"):
+            for key in ["demo_mode", "demo_reason", "current_user", "library_overview", "playlists"]:
+                st.session_state.pop(key, None)
+            for key in list(st.session_state.keys()):
+                if key.startswith("top_data_"):
+                    st.session_state.pop(key, None)
+            st.rerun()
+
+pg.run()
