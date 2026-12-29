@@ -1,9 +1,29 @@
 import html
+import os
+import signal
+import subprocess
+import base64
 import streamlit as st
+from pathlib import Path
+from PIL import Image
 from core.auth import get_spotify_client, get_current_user
 from core.tracks import fetch_editable_playlists, get_playlist_count
 
-st.set_page_config(page_title="Spotify Library Manager", page_icon="🎵", layout="centered")
+ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
+
+st.set_page_config(
+    page_title="Spotify Library Manager",
+    page_icon=Image.open(ICON_PATH).resize((64, 64)),
+    layout="centered",
+    initial_sidebar_state="expanded",
+)
+
+@st.cache_data
+def get_icon_data_uri(path: Path) -> str:
+    encoded = base64.b64encode(path.read_bytes()).decode("utf-8")
+    return f"data:image/png;base64,{encoded}"
+
+st.logo(get_icon_data_uri(ICON_PATH), size="large")
 
 top_page = st.Page("pages/my_stats.py", title="My Stats", icon="📊")
 
@@ -158,7 +178,7 @@ pg = st.navigation({
     "Manage & Backup": [editor_page, export_page, import_page],
 })
 
-# --- Global Top Bar (appears on every page) ---
+# --- Global Top Bar & Sidebar Styling (appears on every page) ---
 sp_nav = get_spotify_client()
 nav_user = get_current_user(sp_nav)
 nav_name = html.escape(nav_user.get("display_name") or nav_user["id"])
@@ -178,9 +198,45 @@ nav_user_html = (
 st.html(
     f"""
     <style>
+        /* Hide the extra horizontal line under the nav links */
         [data-testid="stSidebarNavSeparator"] {{
-            border-top: 1px solid rgba(250, 250, 250, 0.2);
-            margin: 0.5rem 0;
+            display: none;
+        }}
+
+        /* Make the top-left sidebar logo larger */
+        [data-testid="stSidebarHeader"] {{
+            height: auto !important;
+            padding-top: 1.25rem;
+            padding-bottom: 0.5rem;
+        }}
+        [data-testid="stSidebarHeader"] img {{
+            height: 4.5rem !important;
+            max-height: none !important;
+            width: auto !important;
+        }}
+
+        /* Pin the sidebar user content (Quit button) to the bottom */
+        [data-testid="stSidebarContent"] {{
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }}
+        [data-testid="stSidebarUserContent"] {{
+            margin-top: auto;
+            padding-top: 1rem;
+        }}
+
+        /* Subtle red hover styling for the Quit App button */
+        [data-testid="stSidebarUserContent"] button {{
+            border: 1px solid rgba(255, 75, 75, 0.35);
+            color: rgba(255, 110, 110, 0.9);
+            background-color: rgba(255, 75, 75, 0.06);
+            transition: all 0.15s ease;
+        }}
+        [data-testid="stSidebarUserContent"] button:hover {{
+            border-color: rgba(255, 75, 75, 0.8);
+            color: #ffffff;
+            background-color: rgba(255, 75, 75, 0.22);
         }}
     </style>
     <div style="display:flex; align-items:center; justify-content:space-between;
@@ -193,6 +249,19 @@ st.html(
     </div>
     """
 )
+
+# # --- Pinned Sidebar Quit Button ---
+with st.sidebar:
+    if st.button("⏻  Quit App", width="stretch"):
+        subprocess.run(
+            [
+                "osascript",
+                "-e",
+                'tell application "Safari" to close (every tab of every window whose URL starts with "http://localhost:8501")',
+            ],
+            check=False,
+        )
+        os.kill(os.getpid(), signal.SIGTERM)
 
 if st.session_state.get("demo_mode"):
     col_msg, col_btn = st.columns([4, 1], vertical_alignment="center")
