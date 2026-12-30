@@ -1,125 +1,119 @@
+import html
 import streamlit as st
 from core.auth import get_current_user, get_spotify_client
-from core.library import build_playlist_options, ensure_playlists, refresh_playlists
-from core.loading import loading_task, queue_toast, run_in_batches
+from core.library import (
+    build_playlist_options,
+    ensure_playlists,
+    refresh_playlists,
+    remove_playlists,
+    remove_playlists_from_cache,
+    update_playlist_details,
+)
+from core.loading import loading_task, queue_toast
 from core.tracks import get_playlist_count
 
 sp = get_spotify_client()
 user = get_current_user(sp)
 
-st.title("✏️ Manage Playlists")
-st.caption("Edit playlist names and descriptions, bulk-toggle visibility, or clean up empty and unwanted playlists.")
+header_cols = st.columns([4, 1], vertical_alignment="center")
+with header_cols[0]:
+    st.title(":material/tune: Manage Playlists")
+with header_cols[1]:
+    if st.button("↻ Refresh", width="stretch"):
+        with loading_task("Refreshing your playlists...", done_label="Playlists refreshed") as task:
+            task.write("Fetching latest playlists from Spotify...")
+            refresh_playlists(sp)
+        queue_toast("Playlists refreshed!", icon="✅")
+        st.rerun()
+
+st.caption("Edit playlist names and descriptions, or clean up empty and unwanted playlists.")
 
 playlists = ensure_playlists(sp)
 
-# Only playlists you own can have their metadata/visibility modified
+# Only playlists you own can have their details modified
 owned_playlists = [p for p in playlists if p["owner"]["id"] == user["id"]]
 
 if not owned_playlists:
     st.info("No owned playlists found.")
     st.stop()
 
-tab_edit, tab_bulk, tab_cleanup = st.tabs(["Edit Metadata", "Bulk Visibility", "Cleanup & Delete"])
+tab_details, tab_cleanup = st.tabs(["Playlist Details", "Cleanup & Delete"])
 
-# --- Tab 1: Edit Single Playlist Metadata ---
-with tab_edit:
+# --- Tab 1: Playlist Details ---
+with tab_details:
     pl_options = build_playlist_options(owned_playlists)
-    selected_label = st.selectbox("Select a playlist to edit", list(pl_options.keys()))
-    pl = pl_options[selected_label]
+    selected_label = st.selectbox(
+        "Select a playlist to edit",
+        list(pl_options.keys()),
+        index=None,
+        placeholder="Select a playlist...",
+    )
 
-    pl_images = pl.get("images") or []
-    thumb_url = pl_images[0]["url"] if pl_images else None
+    if selected_label:
+        pl = pl_options[selected_label]
 
-    c1, c2 = st.columns([1, 4], vertical_alignment="center")
-    with c1:
-        if thumb_url:
-            st.markdown(
-                f'<img src="{thumb_url}" style="width:80px; height:80px; object-fit:cover; border-radius:6px;" />',
-                unsafe_allow_html=True,
-            )
-        else:
-            st.markdown("## 🎵")
-    with c2:
-        st.markdown(f"**{pl['name']}**")
+        pl_images = pl.get("images") or []
+        thumb_url = pl_images[0]["url"] if pl_images else None
         vis_text = "🤝 Collaborative" if pl.get("collaborative") else ("🌐 Public" if pl.get("public") else "🔒 Private")
-        st.caption(f"{vis_text}  •  {get_playlist_count(pl)} tracks")
-
-    with st.form(key=f"edit_form_{pl['id']}"):
-        new_name = st.text_input("Playlist name", value=pl["name"])
-        new_desc = st.text_area("Description", value=pl.get("description") or "")
-        is_public = st.checkbox(
-            "Public playlist",
-            value=bool(pl.get("public")),
-            disabled=bool(pl.get("collaborative")),
-            help="Collaborative playlists cannot be made public on Spotify.",
+        pl_name = html.escape(pl["name"])
+        thumb_html = (
+            f'<img src="{html.escape(thumb_url, quote=True)}" style="width:72px; height:72px; object-fit:cover; border-radius:6px; flex-shrink:0; display:block;" />'
+            if thumb_url
+            else '<div style="width:72px; height:72px; border-radius:6px; background:rgba(128,128,128,0.16); display:flex; align-items:center; justify-content:center; font-size:1.6rem; flex-shrink:0;">🎵</div>'
         )
-        submitted = st.form_submit_button("Save Changes", type="primary", width="stretch")
+        st.html(
+            f"""
+            <div style="display:flex; align-items:center; gap:16px; margin:8px 0 18px 0;">
+                {thumb_html}
+                <div style="min-width:0;">
+                    <div style="font-size:1.05rem; font-weight:600; line-height:1.3;">{pl_name}</div>
+                    <div style="font-size:0.85rem; opacity:0.68; margin-top:4px;">{vis_text} &middot; {get_playlist_count(pl)} tracks</div>
+                </div>
+            </div>
+            """
+        )
 
-        if submitted:
-            if not new_name.strip():
-                st.error("Playlist name cannot be empty.")
-            else:
-                clean_name = new_name.strip()
-                with loading_task(
-                    f"Saving changes to '{clean_name}'...",
-                    done_label="Changes saved!",
-                    expanded=True,
-                ) as task:
-                    task.write("Updating playlist details on Spotify...")
-                    kwargs = {"name": clean_name, "description": new_desc.strip()}
-                    if not pl.get("collaborative"):
-                        kwargs["public"] = is_public
-                    sp.playlist_change_details(pl["id"], **kwargs)
-                    task.write("Refreshing your playlist library...")
-                    refresh_playlists(sp)
+        with st.form(key=f"edit_form_{pl['id']}"):
+            new_name = st.text_input("Playlist name", value=pl["name"])
+            new_desc = st.text_area("Description", value=(pl.get("description") or "").strip())
+            submitted = st.form_submit_button("Save Changes", type="primary", width="stretch")
 
-                queue_toast(f"Updated '{clean_name}'!", icon="✅")
-                st.rerun()
+            if submitted:
+                if not new_name.strip():
+                    st.error("Playlist name cannot be empty.")
+                else:
+                    clean_name = new_name.strip()
+                    clean_desc = new_desc.strip()
+                    with loading_task(
+                        f"Saving changes to '{clean_name}'...",
+                        done_label="Changes saved!",
+                        expanded=True,
+                    ) as task:
+                        task.write("Updating playlist details on Spotify...")
+                        # Spotify ignores empty string "" on PUT /playlists/{id};
+                        # a single space clears the visible description.
+                        sp.playlist_change_details(
+                            pl["id"],
+                            name=clean_name,
+                            description=clean_desc or " ",
+                        )
+                        update_playlist_details(
+                            pl["id"],
+                            name=clean_name,
+                            description=clean_desc,
+                        )
 
-# --- Tab 2: Bulk Visibility Toggle ---
-with tab_bulk:
-    st.caption("Toggle Public/Private visibility across multiple playlists at once.")
-    non_collab = [p for p in owned_playlists if not p.get("collaborative")]
+                    queue_toast(f"Updated '{clean_name}'!", icon="✅")
+                    st.rerun()
 
-    changes = []
-    for p in non_collab:
-        current = bool(p.get("public"))
-        c1, c2 = st.columns([4, 1], vertical_alignment="center")
-        with c1:
-            st.markdown(f"**{p['name']}** ({get_playlist_count(p)} tracks)")
-        with c2:
-            toggled = st.toggle("Public", value=current, key=f"vis_{p['id']}")
-        if toggled != current:
-            changes.append((p, toggled))
+        st.caption("Note: Playlist visibility (Public/Private) can only be changed directly in Spotify.")
 
-    st.divider()
-    if changes:
-        if st.button(f"Apply {len(changes)} Visibility Change(s)", type="primary", width="stretch"):
-            with loading_task(
-                f"Updating visibility on {len(changes)} playlist(s)...",
-                done_label="Visibility updated!",
-                expanded=True,
-            ) as task:
-                run_in_batches(
-                    changes,
-                    batch_size=1,
-                    action=lambda chunk: sp.playlist_change_details(chunk[0][0]["id"], public=chunk[0][1]),
-                    label="Updating visibility",
-                )
-                task.write("Refreshing your playlist library...")
-                refresh_playlists(sp)
-
-            queue_toast(f"Updated visibility on {len(changes)} playlist(s)!", icon="✅")
-            st.rerun()
-    else:
-        st.button("Toggle switches above to make changes", disabled=True, width="stretch")
-
-# --- Tab 3: Cleanup & Delete ---
+# --- Tab 2: Cleanup & Delete ---
 with tab_cleanup:
     if "cleanup_confirming" not in st.session_state:
         st.session_state.cleanup_confirming = False
 
-    only_empty = st.checkbox("Show only empty playlists (0 tracks)", value=False)
+    only_empty = st.checkbox("Show only empty playlists", value=False)
     candidates = [p for p in owned_playlists if not only_empty or get_playlist_count(p) == 0]
 
     if not candidates:
@@ -134,36 +128,36 @@ with tab_cleanup:
                 to_delete.append(p)
 
         st.divider()
-        if to_delete:
-            if st.button(f"Review & Delete {len(to_delete)} Playlist(s)", type="primary", width="stretch"):
+        if not to_delete:
+            st.button("Select playlists above to delete", disabled=True, width="stretch", key="cleanup_disabled_btn")
+        elif not st.session_state.cleanup_confirming:
+            if st.button(
+                f"Delete {len(to_delete)} {'Playlist' if len(to_delete) == 1 else 'Playlists'}",
+                type="primary",
+                width="stretch",
+                key="cleanup_start_btn",
+            ):
                 st.session_state.cleanup_confirming = True
+                st.rerun()
         else:
-            st.button("Select playlists above to delete", disabled=True, width="stretch")
-
-        if st.session_state.cleanup_confirming and to_delete:
             with st.container(border=True):
-                st.warning(f"Confirm deleting **{len(to_delete)} playlist(s)** from your library?")
+                st.warning(f"Delete **{len(to_delete)} playlist(s)** from your library?")
                 for p in to_delete:
                     st.markdown(f"- **{p['name']}** ({get_playlist_count(p)} tracks)")
-                c1, c2 = st.columns(2)
-                if c1.button("✓ Yes, Delete Them", type="primary", width="stretch"):
+                c_cancel, c_confirm = st.columns(2)
+                if c_cancel.button("Cancel", width="stretch", key="cleanup_cancel_btn"):
+                    st.session_state.cleanup_confirming = False
+                    st.rerun()
+                confirm_label = "Delete Playlist" if len(to_delete) == 1 else "Delete Playlists"
+                if c_confirm.button(confirm_label, type="primary", width="stretch", key="cleanup_confirm_btn"):
                     with loading_task(
                         f"Deleting {len(to_delete)} playlist(s)...",
                         done_label="Playlists deleted!",
                         expanded=True,
-                    ) as task:
-                        run_in_batches(
-                            to_delete,
-                            batch_size=1,
-                            action=lambda chunk: sp.current_user_unfollow_playlist(chunk[0]["id"]),
-                            label="Removing playlists",
-                        )
-                        task.write("Refreshing your playlist library...")
-                        refresh_playlists(sp)
+                    ):
+                        remove_playlists(sp, to_delete)
+                        remove_playlists_from_cache({p["id"] for p in to_delete})
                         st.session_state.cleanup_confirming = False
 
                     queue_toast(f"Deleted {len(to_delete)} playlist(s).", icon="✅")
-                    st.rerun()
-                if c2.button("Cancel", width="stretch"):
-                    st.session_state.cleanup_confirming = False
                     st.rerun()

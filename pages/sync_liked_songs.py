@@ -1,7 +1,7 @@
 from datetime import datetime
 import streamlit as st
 from core.auth import get_current_user, get_spotify_client
-from core.library import ensure_playlists, refresh_playlists
+from core.library import ensure_playlists, refresh_playlists, update_playlist_count
 from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import fetch_liked_tracks, get_playlist_count
 
@@ -13,7 +13,7 @@ first_name = display_name.split()[0]
 suggested_name = f"{first_name}'s Liked Songs"
 DEFAULT_DESCRIPTION = "A taste of the music I like. (A duplicate of my liked songs playlist.)"
 
-st.title("🔄 Sync Liked Songs")
+st.title(":material/sync: Sync Liked Songs")
 st.caption("Mirror your Liked Songs to a shareable playlist so friends can listen and follow along.")
 
 playlists = ensure_playlists(sp)
@@ -96,10 +96,11 @@ btn_label = (
     else f"Create '{new_pl_name}' & Sync Liked Songs"
 )
 
-if st.button(btn_label, type="primary", width="stretch"):
-    st.session_state.sync_confirming = True
-
-if st.session_state.sync_confirming:
+if not st.session_state.sync_confirming:
+    if st.button(btn_label, type="primary", width="stretch", key="sync_start_btn"):
+        st.session_state.sync_confirming = True
+        st.rerun()
+else:
     with st.container(border=True):
         if target_pl:
             st.warning(
@@ -112,8 +113,13 @@ if st.session_state.sync_confirming:
                 f"**{new_pl_name}** and fill it with all of your Liked Songs."
             )
 
-        c1, c2 = st.columns(2)
-        if c1.button("✓ Yes, Sync Now", type="primary", width="stretch"):
+        c_cancel, c_confirm = st.columns(2)
+        if c_cancel.button("Cancel", width="stretch", key="sync_cancel_btn"):
+            st.session_state.sync_confirming = False
+            st.rerun()
+
+        confirm_label = "Replace & Sync" if target_pl else "Create & Sync"
+        if c_confirm.button(confirm_label, type="primary", width="stretch", key="sync_confirm_btn"):
             dest_name = target_pl["name"] if target_pl else new_pl_name
             with loading_task(
                 f"Syncing Liked Songs to '{dest_name}'...",
@@ -153,10 +159,7 @@ if st.session_state.sync_confirming:
                     task.write("Updating playlist description...")
                     sp.playlist_change_details(target_pl["id"], description=new_description)
 
+            update_playlist_count(target_pl, new_total=len(uris))
             st.session_state.sync_confirming = False
             queue_toast(f"Synced {len(uris):,} Liked Songs to '{target_pl['name']}'", icon="✅")
-            st.rerun()
-
-        if c2.button("Cancel", width="stretch"):
-            st.session_state.sync_confirming = False
             st.rerun()

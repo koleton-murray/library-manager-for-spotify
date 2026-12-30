@@ -158,6 +158,60 @@ def update_scan_status(scan_type: str, playlist_id: str, status: str) -> None:
     _save_raw_cache(data)
 
 
+def invalidate_playlist_scans(playlist_id: str) -> None:
+    """Drop cached per-page scans for a playlist whose tracks were modified."""
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    scans_by_type = (data.get(ns) or {}).get("scans")
+    if not isinstance(scans_by_type, dict):
+        return
+    changed = False
+    for scan_bucket in scans_by_type.values():
+        if isinstance(scan_bucket, dict) and playlist_id in scan_bucket:
+            scan_bucket.pop(playlist_id, None)
+            changed = True
+    if changed:
+        _save_raw_cache(data)
+
+
+# --- My Stats Cache ---
+
+
+def get_cached_stats(
+    time_range: str,
+    *,
+    ttl: int = DEFAULT_CACHE_TTL_SECONDS,
+) -> dict[str, Any] | None:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    entry = ((data.get(ns) or {}).get("my_stats") or {}).get(time_range)
+    if not isinstance(entry, dict):
+        return None
+    if not _is_fresh(entry.get("scanned_at"), ttl):
+        return None
+    if "tracks" not in entry or "artists" not in entry:
+        return None
+    return entry
+
+
+def save_cached_stats(
+    time_range: str,
+    tracks: list[dict],
+    artists: list[dict],
+) -> float:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    scanned_at = time.time()
+    stats_bucket = data.setdefault(ns, {}).setdefault("my_stats", {})
+    stats_bucket[time_range] = {
+        "tracks": tracks,
+        "artists": artists,
+        "scanned_at": scanned_at,
+    }
+    _save_raw_cache(data)
+    return scanned_at
+
+
 def clear_scan_cache_file() -> None:
     if SCAN_CACHE_PATH.exists():
         try:

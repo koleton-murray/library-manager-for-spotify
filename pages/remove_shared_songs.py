@@ -6,7 +6,7 @@ from core.tracks import fetch_any_tracks
 
 sp = get_spotify_client()
 
-st.title("🔀 Remove Shared Songs")
+st.title(":material/playlist_remove: Remove Shared Songs")
 st.caption(
     "Remove songs from one playlist if they already exist in another—"
     "leaving only the unique tracks behind."
@@ -18,23 +18,33 @@ labels = list(pl_options.keys())
 
 col1, col2 = st.columns(2)
 with col1:
-    dep_label = st.selectbox("Remove songs from", labels, index=min(1, len(labels) - 1))
+    dep_label = st.selectbox(
+        "Remove songs from",
+        labels,
+        index=None,
+        placeholder="Select a playlist...",
+    )
 with col2:
-    keep_label = st.selectbox("If already in", labels, index=0)
+    keep_label = st.selectbox(
+        "If already in",
+        labels,
+        index=None,
+        placeholder="Select a playlist...",
+    )
 
-dep_pl = pl_options[dep_label]
-keep_pl = pl_options[keep_label]
+dep_pl = pl_options[dep_label] if dep_label else None
+keep_pl = pl_options[keep_label] if keep_label else None
 
 if "cons_results" not in st.session_state:
     st.session_state.cons_results = None
 if "cons_confirming" not in st.session_state:
     st.session_state.cons_confirming = False
 
-if dep_pl["id"] == keep_pl["id"]:
+if not dep_pl or not keep_pl:
+    st.button("Compare playlists", type="primary", disabled=True, width="stretch")
+elif dep_pl["id"] == keep_pl["id"]:
     st.warning("Pick two different playlists to compare.")
-    st.stop()
-
-if st.button(f"Compare '{dep_pl['name']}' against '{keep_pl['name']}'", type="primary", width="stretch"):
+elif st.button(f"Compare '{dep_pl['name']}' against '{keep_pl['name']}'", type="primary", width="stretch"):
     with loading_task(
         f"Comparing '{dep_pl['name']}' and '{keep_pl['name']}'...",
         done_label="Comparison complete",
@@ -108,22 +118,32 @@ for i, t in enumerate(overlaps):
         to_delete.append(t)
 
 st.divider()
-if to_delete:
-    if st.button(f"Review & Remove {len(to_delete)} Track(s) from '{res['dep_pl']['name']}'", type="primary", width="stretch"):
+if not to_delete:
+    st.button("Select tracks above to remove", disabled=True, width="stretch", key="cons_disabled_btn")
+elif not st.session_state.cons_confirming:
+    if st.button(
+        f"Remove {len(to_delete)} {'Track' if len(to_delete) == 1 else 'Tracks'} from '{res['dep_pl']['name']}'",
+        type="primary",
+        width="stretch",
+        key="cons_start_btn",
+    ):
         st.session_state.cons_confirming = True
+        st.rerun()
 else:
-    st.button("Select tracks above to remove", disabled=True, width="stretch")
-
-if st.session_state.cons_confirming and to_delete:
     remaining_after = res["dep_total"] - len(to_delete)
     with st.container(border=True):
         st.warning(
-            f"Confirm removing **{len(to_delete)} track(s)** from **{res['dep_pl']['name']}**? "
+            f"Remove **{len(to_delete)} track(s)** from **{res['dep_pl']['name']}**? "
             f"({remaining_after} unique track(s) will remain.)"
         )
-        c1, c2 = st.columns(2)
-        with c1:
-            if st.button("✓ Yes, Remove Shared Songs", type="primary", width="stretch"):
+        c_cancel, c_confirm = st.columns(2)
+        with c_cancel:
+            if st.button("Cancel", width="stretch", key="cons_cancel_btn"):
+                st.session_state.cons_confirming = False
+                st.rerun()
+        with c_confirm:
+            confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
+            if st.button(confirm_label, type="primary", width="stretch", key="cons_confirm_btn"):
                 with loading_task(
                     f"Removing {len(to_delete)} shared track(s)...",
                     done_label="Shared tracks removed!",
@@ -137,8 +157,4 @@ if st.session_state.cons_confirming and to_delete:
                     f"Removed {len(to_delete)} track(s) from '{res['dep_pl']['name']}' ({remaining_after} left)",
                     icon="✅",
                 )
-                st.rerun()
-        with c2:
-            if st.button("Cancel", width="stretch"):
-                st.session_state.cons_confirming = False
                 st.rerun()

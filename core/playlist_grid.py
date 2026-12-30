@@ -332,7 +332,7 @@ def render_playlist_grid(
     if done:
         if hide_scanned_in_expander:
             with st.expander(
-                f"Recently Scanned ({len(done)}) — expand to rescan",
+                f"Recently Scanned ({len(done)})",
                 expanded=scanning_id in done_ids,
             ):
                 rescan = _render_card_grid(

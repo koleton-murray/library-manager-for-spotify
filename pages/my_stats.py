@@ -6,6 +6,11 @@ import streamlit as st
 from core.auth import get_current_user, get_spotify_client
 from core.library import refresh_playlists
 from core.loading import loading_task, queue_toast, run_in_batches
+from core.scan_cache import (
+    format_relative_time,
+    get_cached_stats,
+    save_cached_stats,
+)
 from core.tracks import format_duration
 
 st.html("""
@@ -18,7 +23,11 @@ a.sp-link:hover { text-decoration: underline; }
 sp = get_spotify_client()
 user = get_current_user(sp)
 
-st.title("📊 My Stats")
+header_cols = st.columns([4, 1], vertical_alignment="center")
+with header_cols[0]:
+    st.title(":material/bar_chart: My Stats")
+with header_cols[1]:
+    refresh_clicked = st.button("↻ Refresh", width="stretch", help="Refresh the selected time range")
 st.markdown(
     "Explore your most-played tracks and artists, see listening breakdowns, and save snapshots "
     "straight to a Spotify playlist."
@@ -56,6 +65,63 @@ def format_total_runtime(total_ms):
     return f"{hours}h {mins}m" if hours else f"{mins}m"
 
 
+def _trim_track(t: dict) -> dict:
+    album = t.get("album") or {}
+    imgs = album.get("images") or []
+    return {
+        "id": t.get("id"),
+        "uri": t.get("uri"),
+        "name": t.get("name", ""),
+        "duration_ms": t.get("duration_ms", 0),
+        "external_urls": {"spotify": (t.get("external_urls") or {}).get("spotify")}
+        if (t.get("external_urls") or {}).get("spotify")
+        else {},
+        "artists": [
+            {
+                "id": a.get("id"),
+                "name": a.get("name", ""),
+                "external_urls": {"spotify": (a.get("external_urls") or {}).get("spotify")}
+                if (a.get("external_urls") or {}).get("spotify")
+                else {},
+            }
+            for a in (t.get("artists") or [])
+        ],
+        "album": {
+            "id": album.get("id"),
+            "name": album.get("name", ""),
+            "release_date": album.get("release_date", ""),
+            "images": [imgs[-1]] if imgs else [],
+        },
+    }
+
+
+def _trim_artist(a: dict) -> dict:
+    imgs = a.get("images") or []
+    return {
+        "id": a.get("id"),
+        "name": a.get("name", ""),
+        "external_urls": {"spotify": (a.get("external_urls") or {}).get("spotify")}
+        if (a.get("external_urls") or {}).get("spotify")
+        else {},
+        "images": [imgs[-1]] if imgs else [],
+    }
+
+
+def _fetch_and_cache_stats(range_label: str, time_range: str) -> tuple[list[dict], list[dict], float]:
+    with loading_task(
+        f"Loading your {range_label.lower()} stats...",
+        done_label=f"Loaded {range_label.lower()} stats",
+    ) as task:
+        task.write("Fetching top tracks from Spotify...")
+        raw_tracks = fetch_top_items(sp.current_user_top_tracks, 99, time_range)
+        task.write("Fetching top artists from Spotify...")
+        raw_artists = fetch_top_items(sp.current_user_top_artists, 99, time_range)
+        all_tracks = [_trim_track(t) for t in raw_tracks]
+        all_artists = [_trim_artist(a) for a in raw_artists]
+        scanned_at = save_cached_stats(time_range, all_tracks, all_artists)
+    return all_tracks, all_artists, scanned_at
+
+
 # --- Top Controls ---
 c1, c2, c3 = st.columns([1.6, 1.4, 2.2])
 with c1:
@@ -67,23 +133,33 @@ with c3:
         "Time range",
         list(TIME_RANGES.keys()),
         default="1 Month",
+        key="my_stats_range_label",
     ) or "1 Month"
 
 time_range = TIME_RANGES[range_label]
 cache_key = f"top_data_{time_range}"
 
-if cache_key not in st.session_state:
-    with loading_task(
-        f"Loading your {range_label.lower()} stats...",
-        done_label=f"Loaded {range_label.lower()} stats",
-    ) as task:
-        task.write("Fetching top tracks from Spotify...")
-        all_tracks = fetch_top_items(sp.current_user_top_tracks, 99, time_range)
-        task.write("Fetching top artists from Spotify...")
-        all_artists = fetch_top_items(sp.current_user_top_artists, 99, time_range)
-        st.session_state[cache_key] = (all_tracks, all_artists)
+if refresh_clicked:
+    st.session_state[cache_key] = _fetch_and_cache_stats(range_label, time_range)
+    queue_toast(f"Refreshed {range_label.lower()} stats!", icon="✅")
+    st.rerun()
 
-all_tracks, all_artists = st.session_state[cache_key]
+if cache_key not in st.session_state:
+    cached = get_cached_stats(time_range)
+    if cached:
+        st.session_state[cache_key] = (
+            cached["tracks"],
+            cached["artists"],
+            cached.get("scanned_at"),
+        )
+    else:
+        st.session_state[cache_key] = _fetch_and_cache_stats(range_label, time_range)
+
+all_tracks, all_artists, scanned_at = st.session_state[cache_key]
+last_refreshed = format_relative_time(scanned_at)
+if last_refreshed:
+    st.caption(f"Cached {range_label.lower()} stats · last refreshed {last_refreshed}")
+
 top_tracks = all_tracks[:limit]
 top_artists = all_artists[:limit]
 
@@ -202,7 +278,13 @@ if view_mode == "Tracks":
     with st.expander("💾 Save these Top Tracks as a Spotify Playlist", expanded=False):
         pl_name = st.text_input("Playlist name", value=default_pl_name).strip()
         make_public = st.checkbox("Make playlist public", value=False)
-        if st.button(f"Create '{pl_name}' ({len(top_tracks)} songs)", type="primary", disabled=not pl_name, width="stretch"):
+        if st.button(
+            f"Create '{pl_name}' ({len(top_tracks)} songs)",
+            type="primary",
+            disabled=not pl_name,
+            width="stretch",
+            key="stats_create_pl_btn",
+        ):
             with loading_task(
                 f"Creating '{pl_name}'...",
                 done_label=f"Created '{pl_name}'!",

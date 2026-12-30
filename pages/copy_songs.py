@@ -1,12 +1,12 @@
 import streamlit as st
 from core.auth import get_spotify_client
-from core.library import build_playlist_options, ensure_playlists
+from core.library import build_playlist_options, ensure_playlists, update_playlist_count
 from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import fetch_any_tracks
 
 sp = get_spotify_client()
 
-st.title("📋 Copy Songs")
+st.title(":material/content_copy: Copy Songs")
 st.caption(
     "Copy all unique songs from one playlist into another. "
     "Exact duplicates are skipped automatically, and you can choose whether to include similar versions."
@@ -22,23 +22,33 @@ dest_options = build_playlist_options(playlists, include_liked=False)
 
 col1, col2 = st.columns(2)
 with col1:
-    src_label = st.selectbox("Copy songs from", list(source_options.keys()), index=min(1, len(source_options) - 1))
+    src_label = st.selectbox(
+        "Copy songs from",
+        list(source_options.keys()),
+        index=None,
+        placeholder="Select a playlist...",
+    )
 with col2:
-    dest_label = st.selectbox("Copy into", list(dest_options.keys()), index=0)
+    dest_label = st.selectbox(
+        "Copy into",
+        list(dest_options.keys()),
+        index=None,
+        placeholder="Select a playlist...",
+    )
 
-src_pl = source_options[src_label]
-dest_pl = dest_options[dest_label]
+src_pl = source_options[src_label] if src_label else None
+dest_pl = dest_options[dest_label] if dest_label else None
 
 if "copy_results" not in st.session_state:
     st.session_state.copy_results = None
 if "copy_confirming" not in st.session_state:
     st.session_state.copy_confirming = False
 
-if src_pl["id"] == dest_pl["id"]:
+if not src_pl or not dest_pl:
+    st.button("Scan playlists", type="primary", disabled=True, width="stretch")
+elif src_pl["id"] == dest_pl["id"]:
     st.warning("Pick two different playlists.")
-    st.stop()
-
-if st.button(f"Scan '{src_pl['name']}' → '{dest_pl['name']}'", type="primary", width="stretch"):
+elif st.button(f"Scan '{src_pl['name']}' → '{dest_pl['name']}'", type="primary", width="stretch"):
     with loading_task(
         f"Comparing '{src_pl['name']}' and '{dest_pl['name']}'...",
         done_label="Comparison complete",
@@ -126,20 +136,29 @@ if res["new_tracks"]:
             st.markdown(f"- **{t['name']}** — {t['artist']} *({t['album']})*")
 
 st.divider()
-if tracks_to_copy:
-    if st.button(f"Copy {len(tracks_to_copy)} Track(s) into '{res['dest_pl']['name']}'", type="primary", width="stretch"):
+if not tracks_to_copy:
+    st.button("No tracks selected to copy", disabled=True, width="stretch", key="copy_disabled_btn")
+elif not st.session_state.copy_confirming:
+    if st.button(
+        f"Copy {len(tracks_to_copy)} {'track' if len(tracks_to_copy) == 1 else 'tracks'} to '{res['dest_pl']['name']}'",
+        type="primary",
+        width="stretch",
+        key="copy_start_btn",
+    ):
         st.session_state.copy_confirming = True
+        st.rerun()
 else:
-    st.button("No tracks selected to copy", disabled=True, width="stretch")
-
-if st.session_state.copy_confirming and tracks_to_copy:
     with st.container(border=True):
         st.warning(
-            f"Confirm adding **{len(tracks_to_copy)} track(s)** from **{res['src_pl']['name']}** "
+            f"Add **{len(tracks_to_copy)} track(s)** from **{res['src_pl']['name']}** "
             f"to **{res['dest_pl']['name']}**?"
         )
-        c1, c2 = st.columns(2)
-        if c1.button("✓ Yes, Copy Tracks", type="primary", width="stretch"):
+        c_cancel, c_confirm = st.columns(2)
+        if c_cancel.button("Cancel", width="stretch", key="copy_cancel_btn"):
+            st.session_state.copy_confirming = False
+            st.rerun()
+
+        if c_confirm.button("Copy Tracks", type="primary", width="stretch", key="copy_confirm_btn"):
             uris = [t["uri"] for t in tracks_to_copy]
             with loading_task(
                 f"Copying {len(uris)} track(s) to '{res['dest_pl']['name']}'...",
@@ -153,11 +172,8 @@ if st.session_state.copy_confirming and tracks_to_copy:
                     label=f"Adding tracks to '{res['dest_pl']['name']}'",
                 )
 
+            update_playlist_count(res["dest_pl"], delta=len(uris))
             st.session_state.copy_results = None
             st.session_state.copy_confirming = False
             queue_toast(f"Added {len(uris)} track(s) to '{res['dest_pl']['name']}'", icon="✅")
-            st.rerun()
-
-        if c2.button("Cancel", width="stretch"):
-            st.session_state.copy_confirming = False
             st.rerun()

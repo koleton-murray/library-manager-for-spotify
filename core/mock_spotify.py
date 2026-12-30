@@ -107,7 +107,7 @@ class MockSpotifyClient:
         return None
 
     # --- Write Endpoints (No-ops in Demo Mode) ---
-    def user_playlist_create(self, user, name, public=True, collaborative=False, description=""):
+    def current_user_playlist_create(self, name, public=True, collaborative=False, description=""):
         new_pl = {
             "id": f"mock_pl_{len(self._playlists) + 1}",
             "name": name,
@@ -121,6 +121,14 @@ class MockSpotifyClient:
         }
         self._playlists.insert(0, new_pl)
         return new_pl
+
+    def user_playlist_create(self, user, name, public=True, collaborative=False, description=""):
+        return self.current_user_playlist_create(
+            name=name,
+            public=public,
+            collaborative=collaborative,
+            description=description,
+        )
 
     def playlist_add_items(self, playlist_id, items, position=None):
         return {"snapshot_id": "mock_snapshot"}

@@ -49,18 +49,18 @@ SMALL_ICON_URI = get_icon_data_uri(ICON_PATH, 44)
 
 st.logo(SIDEBAR_ICON_URI, icon_image=SMALL_ICON_URI, size="large")
 
-my_stats_page = st.Page("pages/my_stats.py", title="My Stats", icon="📊")
+my_stats_page = st.Page("pages/my_stats.py", title="My Stats", icon=":material/bar_chart:")
 
-sync_liked_songs_page = st.Page("pages/sync_liked_songs.py", title="Sync Liked Songs", icon="🔄")
-copy_songs_page = st.Page("pages/copy_songs.py", title="Copy Songs", icon="📋")
-remove_shared_songs_page = st.Page("pages/remove_shared_songs.py", title="Remove Shared Songs", icon="🔀")
+sync_liked_songs_page = st.Page("pages/sync_liked_songs.py", title="Sync Liked Songs", icon=":material/sync:")
+copy_songs_page = st.Page("pages/copy_songs.py", title="Copy Songs", icon=":material/content_copy:")
+remove_shared_songs_page = st.Page("pages/remove_shared_songs.py", title="Remove Shared Songs", icon=":material/playlist_remove:")
 
-remove_duplicate_songs_page = st.Page("pages/remove_duplicate_songs.py", title="Remove Duplicate Songs", icon="✨")
-remove_unavailable_songs_page = st.Page("pages/remove_unavailable_songs.py", title="Remove Unavailable Songs", icon="🚫")
+remove_duplicate_songs_page = st.Page("pages/remove_duplicate_songs.py", title="Remove Duplicate Songs", icon=":material/filter_none:")
+remove_unavailable_songs_page = st.Page("pages/remove_unavailable_songs.py", title="Remove Unavailable Songs", icon=":material/music_off:")
 
-manage_playlists_page = st.Page("pages/manage_playlists.py", title="Manage Playlists", icon="✏️")
-export_playlists_page = st.Page("pages/export_playlists.py", title="Export Playlists", icon="⬆️")
-import_playlists_page = st.Page("pages/import_playlists.py", title="Import Playlists", icon="⬇️")
+manage_playlists_page = st.Page("pages/manage_playlists.py", title="Manage Playlists", icon=":material/tune:")
+export_playlists_page = st.Page("pages/export_playlists.py", title="Export Playlists", icon=":material/download:")
+import_playlists_page = st.Page("pages/import_playlists.py", title="Import Playlists", icon=":material/upload:")
 
 TOOL_GROUPS = {
     "Insights": [
@@ -76,7 +76,7 @@ TOOL_GROUPS = {
         (remove_unavailable_songs_page, "Clear out grayed-out or region-restricted songs from any playlist."),
     ],
     "Manage & Backup": [
-        (manage_playlists_page, "Edit playlist names and descriptions, bulk-toggle visibility, or clean up empty playlists."),
+        (manage_playlists_page, "Edit playlist names and descriptions, or clean up empty and unwanted playlists."),
         (export_playlists_page, "Back up playlists to CSV or JSON files (bundles into a ZIP for multiple playlists)."),
         (import_playlists_page, "Restore a playlist from a CSV/JSON backup or paste a list of songs to match and import."),
     ],
@@ -116,7 +116,7 @@ def home_page():
     # --- Home Header ---
     header_cols = st.columns([4, 1], vertical_alignment="center")
     with header_cols[0]:
-        st.title("🏡 Library Overview")
+        st.title(":material/library_music: Library Overview")
         last_synced = format_relative_time(overview.get("scanned_at"))
         if last_synced:
             st.caption(f"Cached library overview · last refreshed {last_synced}")
@@ -211,7 +211,7 @@ def render_rate_limit_banner():
 
 pg = st.navigation({
     "": [
-        st.Page(home_page, title="Library Overview", icon="🏠", default=True),
+        st.Page(home_page, title="Library Overview", icon=":material/library_music:", default=True),
     ],
     "Insights": [my_stats_page],
     "Between Playlists": [sync_liked_songs_page, copy_songs_page, remove_shared_songs_page],
@@ -367,7 +367,7 @@ with st.sidebar:
         </div>
         """
     )
-    with st.popover("🔑 Clear Credentials", width="stretch"):
+    with st.popover("Clear Credentials", icon=":material/key:", width="stretch"):
         st.caption("This will remove your saved `.env` keys and `.cache` token so you can re-enter them.")
         if st.button("Confirm & Reset", type="primary", width="stretch"):
             clear_credentials()

@@ -10,14 +10,14 @@ import streamlit as st
 from core.auth import get_spotify_client
 from core.library import build_playlist_options, ensure_playlists
 from core.loading import loading_task, queue_toast, run_in_batches
-from core.tracks import LIKED_SONGS_PL, fetch_any_tracks
+from core.tracks import fetch_any_tracks
 
 sp = get_spotify_client()
 
 EXPORT_FIELDS = ["name", "artist", "album", "release_date", "duration", "added_at", "uri", "isrc"]
 IS_DESKTOP = os.getenv("SPOTIFY_DESKTOP") == "1"
 
-st.title("⬆️ Export Playlists")
+st.title(":material/download: Export Playlists")
 st.caption("Back up any playlist to a CSV or JSON file (multiple playlists bundle into a ZIP).")
 
 playlists = ensure_playlists(sp)
@@ -37,7 +37,8 @@ if "last_saved_export" not in st.session_state:
 selected_labels = st.multiselect(
     "Select playlists to export",
     list(pl_options.keys()),
-    default=[LIKED_SONGS_PL["name"]],
+    default=[],
+    placeholder="Select playlists...",
     on_change=clear_export_state,
 )
 
@@ -134,7 +135,11 @@ if not payload:
         st.rerun()
 else:
     if IS_DESKTOP:
-        col_save, col_reset = st.columns([3, 1])
+        col_reset, col_save = st.columns([1, 3])
+        with col_reset:
+            if st.button("Reset", width="stretch", key="export_reset_desktop_btn"):
+                clear_export_state()
+                st.rerun()
         with col_save:
             if st.button(
                 "Save to Downloads",
@@ -149,19 +154,18 @@ else:
                 st.session_state.last_saved_export = str(target)
                 queue_toast(f"Saved {target.name} to Downloads", icon="✅")
                 st.rerun()
-        with col_reset:
-            if st.button("Reset", width="stretch", key="export_reset_desktop_btn"):
-                clear_export_state()
-                st.rerun()
-
 
         if st.session_state.last_saved_export:
             st.caption(f"Saved to `{st.session_state.last_saved_export}`")
     else:
-        col_dl, col_reset = st.columns([3, 1])
+        col_reset, col_dl = st.columns([1, 3])
+        with col_reset:
+            if st.button("Reset", width="stretch", key="export_reset_web_btn"):
+                clear_export_state()
+                st.rerun()
         with col_dl:
             st.download_button(
-                label=f"⬇️ Download {payload['filename']}",
+                label=f"Download {payload['filename']}",
                 data=payload["data"],
                 file_name=payload["filename"],
                 mime=payload["mime"],
@@ -170,7 +174,3 @@ else:
                 on_click="ignore",
                 key="export_download_web_btn",
             )
-        with col_reset:
-            if st.button("Reset", width="stretch", key="export_reset_web_btn"):
-                clear_export_state()
-                st.rerun()

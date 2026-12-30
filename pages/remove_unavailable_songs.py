@@ -1,6 +1,6 @@
 import streamlit as st
 from core.auth import get_spotify_client
-from core.library import ensure_playlists, remove_tracks
+from core.library import ensure_playlists, remove_tracks, update_playlist_count
 from core.loading import loading_task, queue_toast
 from core.playlist_grid import render_playlist_grid
 from core.scan_cache import (
@@ -80,7 +80,7 @@ def select_playlist(pl: dict, *, force_rescan: bool = False) -> None:
 pl = st.session_state.unavail_active_pl
 
 if not pl:
-    st.title("🚫 Remove Unavailable Songs")
+    st.title(":material/music_off: Remove Unavailable Songs")
     st.caption(
         "Scan any playlist for grayed-out, delisted, or region-restricted "
         "tracks so you can clear them out in one click."
@@ -157,30 +157,41 @@ with st.container(border=True):
         st.caption(meta)
 
 st.divider()
-col1, col2 = st.columns([2, 1])
-with col1:
-    if to_delete:
-        if st.button(f"Review & Remove {len(to_delete)} Track(s)", type="primary", width="stretch"):
-            st.session_state.unavail_confirming = True
-    else:
-        st.button("Select tracks above to remove", disabled=True, width="stretch")
-with col2:
-    if st.button("Mark as Reviewed", width="stretch"):
-        update_scan_status(SCAN_TYPE, pl["id"], "reviewed")
-        st.session_state.unavail_active_pl = None
-        st.session_state.unavail_confirming = False
-        queue_toast(f"Marked '{pl['name']}' as reviewed", icon="✓")
-        st.rerun()
-
-if st.session_state.unavail_confirming and to_delete:
+if not st.session_state.unavail_confirming or not to_delete:
+    col_secondary, col_primary = st.columns([1, 2])
+    with col_secondary:
+        if st.button("Mark as Reviewed", width="stretch", key="unavail_reviewed_btn"):
+            update_scan_status(SCAN_TYPE, pl["id"], "reviewed")
+            st.session_state.unavail_active_pl = None
+            st.session_state.unavail_confirming = False
+            queue_toast(f"Marked '{pl['name']}' as reviewed", icon="✅")
+            st.rerun()
+    with col_primary:
+        if to_delete:
+            if st.button(
+                f"Remove {len(to_delete)} {'Track' if len(to_delete) == 1 else 'Tracks'}",
+                type="primary",
+                width="stretch",
+                key="unavail_start_btn",
+            ):
+                st.session_state.unavail_confirming = True
+                st.rerun()
+        else:
+            st.button("Select tracks above to remove", disabled=True, width="stretch", key="unavail_disabled_btn")
+else:
     with st.container(border=True):
-        st.warning(f"Confirm removing **{len(to_delete)} unavailable track(s)** from **{pl['name']}**:")
+        st.warning(f"Remove **{len(to_delete)} unavailable track(s)** from **{pl['name']}**?")
         for t in to_delete:
             st.markdown(f"- **{t['name']}** — {t['artist']} ({t['album']})")
 
-        c1, c2 = st.columns(2)
-        with c1:
-            if st.button("✓ Yes, Remove Them", type="primary", width="stretch"):
+        c_cancel, c_confirm = st.columns(2)
+        with c_cancel:
+            if st.button("Cancel", width="stretch", key="unavail_cancel_btn"):
+                st.session_state.unavail_confirming = False
+                st.rerun()
+        with c_confirm:
+            confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
+            if st.button(confirm_label, type="primary", width="stretch", key="unavail_confirm_btn"):
                 with loading_task(
                     f"Removing {len(to_delete)} unavailable track(s)...",
                     done_label="Tracks removed!",
@@ -192,6 +203,7 @@ if st.session_state.unavail_confirming and to_delete:
                     st.session_state.unavail_total = refreshed_total
                     st.session_state.unavail_tracks = refreshed_unavail
 
+                update_playlist_count(pl, new_total=refreshed_total, invalidate_scans=False)
                 save_scan_result(
                     SCAN_TYPE,
                     pl["id"],
@@ -203,8 +215,4 @@ if st.session_state.unavail_confirming and to_delete:
                 st.session_state.unavail_scanned_at = (saved or {}).get("scanned_at")
                 st.session_state.unavail_confirming = False
                 queue_toast(f"Removed {len(to_delete)} unavailable track(s) from '{pl['name']}'", icon="✅")
-                st.rerun()
-        with c2:
-            if st.button("Cancel", width="stretch"):
-                st.session_state.unavail_confirming = False
                 st.rerun()

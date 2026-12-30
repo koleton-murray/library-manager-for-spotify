@@ -152,16 +152,16 @@ def render_api_error(reason: str, is_rate_limit: bool = False) -> None:
         st.warning(f"**Details:** `{reason}`")
         st.markdown("Would you like to retry or preview the app in Demo Mode?")
 
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("Retry Connection", type="primary", width="stretch"):
-            clear_rate_limit()
-            st.session_state.pop("current_user", None)
-            st.rerun()
-    with col2:
+    col_secondary, col_primary = st.columns(2)
+    with col_secondary:
         if st.button("Preview in Demo Mode", width="stretch"):
             st.session_state.demo_mode = True
             st.session_state.demo_reason = reason
+            st.session_state.pop("current_user", None)
+            st.rerun()
+    with col_primary:
+        if st.button("Retry Connection", type="primary", width="stretch"):
+            clear_rate_limit()
             st.session_state.pop("current_user", None)
             st.rerun()
 
