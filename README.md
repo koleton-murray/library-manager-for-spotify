@@ -4,7 +4,7 @@
 
 # 🎵 Spotify Library Manager
 
-A local Streamlit desktop and web app for cleaning, organizing, backing up, and exploring your Spotify library using the Spotify Web API (`spotipy`).
+A local Streamlit desktop and web app for cleaning, organizing, backing up, and exploring your Spotify library using the Spotify Web API (`spotipy`). Built primarily for <strong>macOS</strong> (with a native app wrapper and one-command installer), with standard browser-based compatibility on Windows and Linux.
 
 ## Features
 
@@ -60,6 +60,9 @@ This sets up `.venv`, installs dependencies, generates the app icon from `assets
 
 * Launch it from **Applications**, **Spotlight**, or drag it to your **Dock**.
 * Quit cleanly anytime with `Cmd + Q` (this automatically stops the background Streamlit server).
+
+> **Keep your local repo folder:** The installed `.app` is a lightweight wrapper that runs `run.sh` directly from this cloned folder (so code updates via `git pull` take effect automatically). Don't delete or move this folder—if you do relocate it, just re-run `./install_mac_app.sh` from the new path.
+
 
 #### Option B: Run from Terminal (macOS / Windows / Linux)
 To launch the native desktop window from your terminal (auto-bootstraps `.venv`):
