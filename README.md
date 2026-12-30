@@ -2,29 +2,31 @@
   <img src="assets/icon.png" alt="Spotify Library Manager Icon" width="120" />
 </p>
 
-# 🎵 Spotify Library Manager
+# Spotify Library Manager
 
-A local Streamlit desktop and web app for cleaning, organizing, backing up, and exploring your Spotify library using the Spotify Web API (`spotipy`). Built primarily for **macOS** (with a native app wrapper and one-command installer), with standard browser-based compatibility on Windows and Linux.
+A **macOS-first** desktop app for cleaning, organizing, backing up, and exploring your Spotify library via the Spotify Web API. Built with Streamlit and packaged as a native macOS app with a one-command installer; Windows and Linux are supported via a manual browser-based Python setup.
 
 ## Features
 
+### Library Overview
+- **Library Overview:** Home-screen summary of your Liked Songs, editable playlists, Public/Private split, and total playlist tracks, with an adjustable 1-, 2-, or 3-column playlist grid and a manual **↻ Refresh** button.
+
 ### Insights
-- **Library Overview:** Quick home-screen summary of your Spotify profile and playlists.
-- **My Stats:** View your top 10, 25, 50, or 99 tracks and artists across 1 Month, 6 Months, and 1 Year, with artist/decade breakdowns and one-click playlist snapshots.
+- **My Stats:** Explore your top 10, 25, 50, or 99 tracks and artists across 1 Month, 6 Months, and 1 Year, with artist and decade breakdowns, fast local caching, and one-click playlist snapshots.
 
 ### Between Playlists
-- **Sync Liked Songs:** Mirror your Liked Songs into a shareable playlist.
-- **Copy Songs:** Copy unique tracks from one playlist into another without adding duplicates.
-- **Remove Shared Songs:** Strip tracks from one playlist if they already exist in another.
+- **Sync Liked Songs:** Mirror your Liked Songs into a shareable playlist so friends can listen and follow along.
+- **Copy Songs:** Copy unique tracks from one playlist into another—exact duplicates are skipped automatically, with an option to include similar versions.
+- **Remove Shared Songs:** Strip tracks from one playlist if they already exist in another, leaving only the unique tracks behind.
 
 ### Single Playlist
-- **Remove Duplicate Songs:** Detect and clean duplicate tracks inside any playlist.
-- **Remove Unavailable Songs:** Clear out grayed-out or region-restricted tracks.
+- **Remove Duplicate Songs:** Detect exact duplicates and similar versions (remasters, singles, deluxe editions) inside any playlist or Liked Songs. Remembers recently scanned playlists so you can pick up where you left off, with options to rescan or mark playlists as reviewed.
+- **Remove Unavailable Songs:** Scan any playlist or Liked Songs for grayed-out, delisted, or region-restricted tracks and clear them out cleanly.
 
 ### Manage & Backup
-- **Playlist Editor:** Edit names and descriptions, toggle visibility, or clean up empty playlists.
-- **Export Playlists:** Back up playlists to CSV or JSON (automatically bundled into a ZIP for multiple playlists).
-- **Import Playlist:** Restore from a CSV/JSON backup or paste a list of songs to match and import.
+- **Manage Playlists:** Edit playlist names and descriptions, view each playlist's Public/Private status, or filter and bulk-delete empty and unwanted playlists.
+- **Export Playlists:** Back up one or more playlists to CSV or JSON (automatically bundled into a ZIP for multiple playlists), saving straight to your Downloads folder in the macOS app or downloading normally in your browser.
+- **Import Playlists:** Restore a playlist from a CSV or JSON backup or paste a list of songs to match on Spotify—create and populate a new playlist in one click, or add only the missing songs to an existing playlist.
 
 ---
 
@@ -50,7 +52,6 @@ A local Streamlit desktop and web app for cleaning, organizing, backing up, and 
      ```
 3. Under **Which API/SDKs are you planning to use?**, select **Web API**.
 4. Save the app, then copy your **Client ID** and **Client Secret**.
-
 
 ### 2. Clone the Repository
 ```bash
@@ -92,16 +93,20 @@ The first time you run the app, a browser window will open to authorize your Spo
 
 ---
 
-## Updating an Outdated Spotify Client Secret
-If you rotate your Client Secret in the Spotify Developer Dashboard, the app will automatically detect the invalid credentials and show a **Spotify Authentication Required** screen:
-1. Copy your new secret from the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) → **Settings**.
-2. Paste your **Client ID** and new **Client Secret** into the in-app form and click **Save & Connect**.
-3. The app automatically updates your local `.env`, clears the stale `.cache` token, and reconnects.
+## Local Caching, Rate Limits & Demo Mode
+Spotify Development Mode apps enforce a strict rolling 24-hour API quota. To keep API usage minimal:
+- **24-hour local disk cache (`.scan_cache.json`):** Library Overview, My Stats (per time range), and Duplicate/Unavailable scan results are cached locally across page switches and app restarts. Track counts, playlist renames, and deletions update the cache in place so you don't burn extra API calls, and you can manually sync anytime with **↻ Refresh** or **↻ Rescan**.
+- **Demo Mode fallback:** If you hit a `429` rate limit (or skip login), the app offers **Demo Mode** with sample data, a live reset countdown banner, and a **Retry Connection** button.
+
+### Spotify Web API Notes
+- **Playlist visibility:** Spotify's Web API does not allow changing true Public/Private playlist visibility (only whether a playlist appears on your profile). The app displays visibility as read-only; change Public/Private status directly in Spotify.
+- **2026 Web API updates:** Playlist deletions and saved-track removals use Spotify's `DELETE /me/library` endpoint (batched in groups of 40), and playlist creation on import uses `POST /me/playlists`.
 
 ---
 
-## API Rate Limits & Demo Mode
-Spotify Development Mode apps enforce a rolling 24-hour API quota. This app caches your profile, playlists, and top-item data in `st.session_state` to minimize requests. If you ever hit a `429 QUOTA_EXCEEDED` error, the app automatically falls back to **Demo Mode** with sample data so you can still browse the UI, with a **Retry Live** button in the banner.
+## Updating or Clearing Spotify Credentials
+- **Outdated Client Secret:** If you rotate your secret in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) → **Settings**, the app detects invalid credentials and displays a **Spotify Authentication Required** form where you can paste the updated keys and click **Save & Connect**.
+- **Reset anytime:** Use the **Clear Credentials** popover at the bottom of the sidebar to remove your local `.env`, `.cache`, `.rate_limit_reset`, and `.scan_cache.json` files and reconnect fresh.
 
 ---
 
@@ -118,10 +123,10 @@ Spotify Development Mode apps enforce a rolling 24-hour API quota. This app cach
 ---
 
 ## Uninstall
-To remove the macOS app wrapper, unpin it from the Dock, and clear your local Spotify credentials and token cache, run this from the project folder:
+To remove the macOS app wrapper, unpin it from the Dock, and clear your local Spotify credentials and caches, run this from the project folder:
 
 ```bash
-rm -rf "/Applications/Spotify Library Manager.app" .env .cache
+rm -rf "/Applications/Spotify Library Manager.app" .env .cache .scan_cache.json .rate_limit_reset
 python3 -c '
 import plistlib, subprocess
 raw = subprocess.check_output(["defaults", "export", "com.apple.dock", "-"])
@@ -141,27 +146,31 @@ To completely remove the project, delete the cloned `spotify-library-manager` fo
 ## Project Structure
 ```text
 ├── .streamlit/
-│   └── config.toml          # Minimal toolbar config
+│   └── config.toml                # Minimal toolbar config
 ├── assets/
-│   └── icon.png             # App icon source (used for sidebar logo & macOS .icns)
+│   └── icon.png                   # App icon source (used for sidebar logo & macOS .icns)
 ├── core/
-│   ├── auth.py              # Spotify OAuth, secret validation, & Demo Mode fallback
-│   ├── mock_spotify.py      # Offline dummy client for Demo Mode
-│   └── tracks.py            # Shared playlist & track helpers
+│   ├── auth.py                    # Spotify OAuth, credential reset, & Demo Mode fallback
+│   ├── library.py                 # Playlist cache helpers, batch deletes, & library sync
+│   ├── loading.py                 # Progress bars, status containers, & queued toasts
+│   ├── mock_spotify.py            # Offline dummy client for Demo Mode
+│   ├── playlist_grid.py           # Unified 1/2/3-column playlist card grid
+│   ├── scan_cache.py              # 24h local JSON cache (.scan_cache.json)
+│   └── tracks.py                  # Shared playlist & track normalization helpers
 ├── pages/
-│   ├── my_stats.py
-│   ├── sync_liked_songs.py
-│   ├── copy_songs.py
-│   ├── remove_shared_songs.py
-│   ├── dedup_playlists.py
-│   ├── clean_unavailable.py
-│   ├── playlist_editor.py
-│   ├── export_playlists.py
-│   └── import_playlist.py
-├── app.py                   # Streamlit entry point, navigation, & Library Overview
-├── desktop.py               # Native macOS window wrapper (pywebview)
-├── install_mac_app.sh       # One-command macOS .app bundle & icon installer
-├── run.sh                   # Launcher script (bootstraps .venv & runs desktop.py)
+│   ├── my_stats.py                # Top tracks & artists with charts and caching
+│   ├── sync_liked_songs.py        # Mirror Liked Songs to a shareable playlist
+│   ├── copy_songs.py              # Copy unique tracks between playlists
+│   ├── remove_shared_songs.py     # Remove overlapping tracks between playlists
+│   ├── remove_duplicate_songs.py  # Find & remove duplicate tracks in a playlist
+│   ├── remove_unavailable_songs.py# Find & remove grayed-out / restricted tracks
+│   ├── manage_playlists.py        # Playlist Details editor & Cleanup/Delete tab
+│   ├── export_playlists.py        # Export playlists to CSV/JSON/ZIP
+│   └── import_playlists.py        # Import from CSV/JSON backups or pasted song lists
+├── app.py                         # Streamlit entry point, navigation, & Library Overview
+├── desktop.py                     # Native macOS window wrapper (pywebview)
+├── install_mac_app.sh             # One-command macOS .app bundle & icon installer
+├── run.sh                         # Launcher script (bootstraps .venv & runs desktop.py)
 ├── .env.example
 ├── .gitignore
 └── requirements.txt

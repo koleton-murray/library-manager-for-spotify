@@ -125,7 +125,7 @@ def _fetch_and_cache_stats(range_label: str, time_range: str) -> tuple[list[dict
 # --- Top Controls ---
 c1, c2, c3 = st.columns([1.6, 1.4, 2.2])
 with c1:
-    limit = st.segmented_control("Top", [10, 25, 50, 99], default=50) or 50
+    limit = st.segmented_control("Top", [10, 25, 50, 99], default=10) or 10
 with c2:
     view_mode = st.segmented_control("Type", ["Tracks", "Artists"], default="Tracks") or "Tracks"
 with c3:

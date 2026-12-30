@@ -188,7 +188,7 @@ def render_rate_limit_banner():
             mins, secs = divmod(rem, 60)
             reset_clock = datetime.fromtimestamp(reset_at).strftime("%I:%M %p").lstrip("0")
             st.warning(
-                f"**Demo Mode** — Spotify API rate limit reached ({reason}). "
+                "**Demo Mode** — Spotify API rate limit reached.  \n"
                 f"Resets in **{hrs:02d}h {mins:02d}m {secs:02d}s** (around **{reset_clock}**)."
             )
             
