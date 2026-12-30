@@ -1,11 +1,21 @@
-import html
 import base64
-import streamlit as st
-import streamlit.components.v1 as components
+from datetime import datetime
+import html
 import io
 from pathlib import Path
+import time
+
 from PIL import Image
-from core.auth import get_spotify_client, get_current_user, clear_credentials
+import streamlit as st
+import streamlit.components.v1 as components
+
+from core.auth import (
+    clear_credentials,
+    clear_rate_limit,
+    get_current_user,
+    get_rate_limit_reset,
+    get_spotify_client,
+)
 from core.tracks import fetch_editable_playlists, get_playlist_count
 
 ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
@@ -17,6 +27,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+
 @st.cache_data
 def get_icon_data_uri(path: Path, size: int) -> str:
     img = Image.open(path).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
@@ -25,43 +36,45 @@ def get_icon_data_uri(path: Path, size: int) -> str:
     encoded = base64.b64encode(buf.getvalue()).decode("utf-8")
     return f"data:image/png;base64,{encoded}"
 
+
 SIDEBAR_ICON_URI = get_icon_data_uri(ICON_PATH, 112)
 SMALL_ICON_URI = get_icon_data_uri(ICON_PATH, 44)
 
 st.logo(SIDEBAR_ICON_URI, icon_image=SMALL_ICON_URI, size="large")
 
-top_page = st.Page("pages/my_stats.py", title="My Stats", icon="📊")
+my_stats_page = st.Page("pages/my_stats.py", title="My Stats", icon="📊")
 
-sync_page = st.Page("pages/sync_liked_songs.py", title="Sync Liked Songs", icon="🔄")
-copy_page = st.Page("pages/copy_songs.py", title="Copy Songs", icon="📋")
-shared_page = st.Page("pages/remove_shared_songs.py", title="Remove Shared Songs", icon="🔀")
+sync_liked_songs_page = st.Page("pages/sync_liked_songs.py", title="Sync Liked Songs", icon="🔄")
+copy_songs_page = st.Page("pages/copy_songs.py", title="Copy Songs", icon="📋")
+remove_shared_songs_page = st.Page("pages/remove_shared_songs.py", title="Remove Shared Songs", icon="🔀")
 
-dedup_page = st.Page("pages/dedup_playlists.py", title="Remove Duplicate Songs", icon="✨")
-clean_page = st.Page("pages/clean_unavailable.py", title="Remove Unavailable Songs", icon="🚫")
+remove_duplicate_songs_page = st.Page("pages/remove_duplicate_songs.py", title="Remove Duplicate Songs", icon="✨")
+remove_unavailable_songs_page = st.Page("pages/remove_unavailable_songs.py", title="Remove Unavailable Songs", icon="🚫")
 
-editor_page = st.Page("pages/playlist_editor.py", title="Playlist Editor", icon="✏️")
-export_page = st.Page("pages/export_playlists.py", title="Export Playlists", icon="📤")
-import_page = st.Page("pages/import_playlist.py", title="Import Playlist", icon="📥")
+manage_playlists_page = st.Page("pages/manage_playlists.py", title="Manage Playlists", icon="✏️")
+export_playlists_page = st.Page("pages/export_playlists.py", title="Export Playlists", icon="⬆️")
+import_playlists_page = st.Page("pages/import_playlists.py", title="Import Playlists", icon="⬇️")
 
 TOOL_GROUPS = {
     "Insights": [
-        (top_page, "View your top tracks and artists over time with charts, and save snapshots as playlists."),
+        (my_stats_page, "View your top tracks and artists over time with charts, and save snapshots as playlists."),
     ],
     "Between Playlists": [
-        (sync_page, "Mirror your Liked Songs into a shareable playlist so friends can listen along."),
-        (copy_page, "Copy unique songs from one playlist into another without adding duplicates."),
-        (shared_page, "Remove songs from one playlist if they already exist in another—leaving only the unique tracks behind."),
+        (sync_liked_songs_page, "Mirror your Liked Songs into a shareable playlist so friends can listen along."),
+        (copy_songs_page, "Copy unique songs from one playlist into another without adding duplicates."),
+        (remove_shared_songs_page, "Remove songs from one playlist if they already exist in another—leaving only the unique tracks behind."),
     ],
     "Single Playlist": [
-        (dedup_page, "Find and remove duplicate tracks in any playlist."),
-        (clean_page, "Clear out grayed-out or region-restricted songs from any playlist."),
+        (remove_duplicate_songs_page, "Find and remove duplicate tracks in any playlist."),
+        (remove_unavailable_songs_page, "Clear out grayed-out or region-restricted songs from any playlist."),
     ],
     "Manage & Backup": [
-        (editor_page, "Edit playlist names and descriptions, bulk-toggle visibility, or clean up empty playlists."),
-        (export_page, "Back up playlists to CSV or JSON files (bundles into a ZIP for multiple playlists)."),
-        (import_page, "Restore a playlist from a CSV/JSON backup or paste a list of songs to match and import."),
+        (manage_playlists_page, "Edit playlist names and descriptions, bulk-toggle visibility, or clean up empty playlists."),
+        (export_playlists_page, "Back up playlists to CSV or JSON files (bundles into a ZIP for multiple playlists)."),
+        (import_playlists_page, "Restore a playlist from a CSV/JSON backup or paste a list of songs to match and import."),
     ],
 }
+
 
 def load_library_overview(sp):
     playlists = fetch_editable_playlists(sp)
@@ -70,6 +83,7 @@ def load_library_overview(sp):
         "playlists": playlists,
         "liked_total": liked_total,
     }
+
 
 def home_page():
     sp = get_spotify_client()
@@ -84,16 +98,10 @@ def home_page():
     overview = st.session_state.library_overview
     playlists = st.session_state.playlists
 
-    st.info(
-        "**Heads up:** Spotify enforces a strict 24-hour API rate limit for personal apps. "
-        "Use the app carefully—avoid rapid clicking or refreshing repeatedly to stay under the limit.",
-        icon="ℹ️",
-    )
-
     # --- Home Header ---
     header_cols = st.columns([4, 1], vertical_alignment="center")
     with header_cols[0]:
-        st.title("Library Overview")
+        st.title("🏡 Library Overview")
     with header_cols[1]:
         if st.button("↻ Refresh", width="stretch"):
             with st.spinner("Refreshing..."):
@@ -173,14 +181,55 @@ def home_page():
                 with c2:
                     st.page_link(page, label="Open →", width="stretch")
 
+    st.divider()
+    st.info(
+        "**Note:** Spotify enforces a strict 24-hour API rate limit for personal apps. "
+        "Use the app carefully—avoid rapid clicking or refreshing repeatedly to stay under the limit.",
+        icon="ℹ️",
+    )
+
+
+
+@st.fragment(run_every="1s")
+def render_rate_limit_banner():
+    reset_at = get_rate_limit_reset()
+    remaining = int(reset_at - time.time()) if reset_at else 0
+    reason = st.session_state.get("demo_reason", "Rate limit reached")
+
+    col_msg, col_btn = st.columns([4, 1], vertical_alignment="center")
+    with col_msg:
+        if reset_at and remaining > 0:
+            hrs, rem = divmod(remaining, 3600)
+            mins, secs = divmod(rem, 60)
+            reset_clock = datetime.fromtimestamp(reset_at).strftime("%I:%M %p").lstrip("0")
+            st.warning(
+                f"**Demo Mode** — Spotify API rate limit reached ({reason}). "
+                f"Resets in **{hrs:02d}h {mins:02d}m {secs:02d}s** (around **{reset_clock}**)."
+            )
+        elif reset_at and remaining <= 0:
+            st.info("**Rate limit window should be clear.** Click **Retry Live** to reconnect.")
+        else:
+            st.warning(f"**Demo Mode** — Running on dummy data ({reason}).")
+
+    with col_btn:
+        if st.button("Retry Live", width="stretch"):
+            clear_rate_limit()
+            for key in ["demo_mode", "demo_reason", "current_user", "library_overview", "playlists"]:
+                st.session_state.pop(key, None)
+            for key in list(st.session_state.keys()):
+                if key.startswith("top_data_"):
+                    st.session_state.pop(key, None)
+            st.rerun(scope="app")
+
+
 pg = st.navigation({
     "": [
         st.Page(home_page, title="Library Overview", icon="🏠", default=True),
     ],
-    "Insights": [top_page],
-    "Between Playlists": [sync_page, copy_page, shared_page],
-    "Single Playlist": [dedup_page, clean_page],
-    "Manage & Backup": [editor_page, export_page, import_page],
+    "Insights": [my_stats_page],
+    "Between Playlists": [sync_liked_songs_page, copy_songs_page, remove_shared_songs_page],
+    "Single Playlist": [remove_duplicate_songs_page, remove_unavailable_songs_page],
+    "Manage & Backup": [manage_playlists_page, export_playlists_page, import_playlists_page],
 })
 
 # --- Global Top Bar & Sidebar Styling (appears on every page) ---
@@ -199,8 +248,6 @@ nav_user_html = (
     if nav_url
     else nav_name
 )
-
-bg_color = st.get_option("theme.backgroundColor") or "#0e1117"
 
 st.html(
     f"""
@@ -339,19 +386,7 @@ with st.sidebar:
             clear_credentials()
             st.rerun()
 
-
 if st.session_state.get("demo_mode"):
-    col_msg, col_btn = st.columns([4, 1], vertical_alignment="center")
-    with col_msg:
-        reason = st.session_state.get("demo_reason", "Rate limit reached")
-        st.warning(f"**Demo Mode** — Running on dummy data ({reason}).")
-    with col_btn:
-        if st.button("Retry Live", width="stretch"):
-            for key in ["demo_mode", "demo_reason", "current_user", "library_overview", "playlists"]:
-                st.session_state.pop(key, None)
-            for key in list(st.session_state.keys()):
-                if key.startswith("top_data_"):
-                    st.session_state.pop(key, None)
-            st.rerun()
+    render_rate_limit_banner()
 
 pg.run()

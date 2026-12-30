@@ -1,16 +1,20 @@
+from datetime import datetime
 import os
 from pathlib import Path
-import streamlit as st
-from dotenv import load_dotenv
-import spotipy
-from spotipy.oauth2 import SpotifyOAuth, SpotifyOauthError
-from spotipy.exceptions import SpotifyException
-from core.mock_spotify import MockSpotifyClient
+import time
+
 from dotenv import load_dotenv, set_key
+import spotipy
+from spotipy.exceptions import SpotifyException
+from spotipy.oauth2 import SpotifyOAuth, SpotifyOauthError
+import streamlit as st
+
+from core.mock_spotify import MockSpotifyClient
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ENV_PATH = PROJECT_ROOT / ".env"
 CACHE_PATH = PROJECT_ROOT / ".cache"
+RATE_LIMIT_PATH = PROJECT_ROOT / ".rate_limit_reset"
 
 load_dotenv(ENV_PATH, override=True)
 
@@ -30,6 +34,54 @@ def _is_placeholder(value: str | None) -> bool:
         return True
     lowered = value.strip().lower()
     return lowered.startswith("your_") or lowered in {"changeme", "replace_me"}
+
+
+def record_rate_limit(exc: SpotifyException) -> float:
+    headers = getattr(exc, "headers", None) or {}
+    retry_after = headers.get("Retry-After") or headers.get("retry-after")
+    # Fallback to 24h if Spotify omits the header
+    wait_seconds = int(retry_after) if retry_after and str(retry_after).isdigit() else 86400
+    reset_at = time.time() + wait_seconds
+
+    st.session_state["rate_limit_reset_at"] = reset_at
+    RATE_LIMIT_PATH.write_text(str(reset_at))
+    return reset_at
+
+
+def get_rate_limit_reset() -> float | None:
+    if "rate_limit_reset_at" in st.session_state:
+        return st.session_state["rate_limit_reset_at"]
+    if RATE_LIMIT_PATH.exists():
+        try:
+            reset_at = float(RATE_LIMIT_PATH.read_text().strip())
+            st.session_state["rate_limit_reset_at"] = reset_at
+            return reset_at
+        except ValueError:
+            pass
+    return None
+
+
+def clear_rate_limit() -> None:
+    st.session_state.pop("rate_limit_reset_at", None)
+    if RATE_LIMIT_PATH.exists():
+        RATE_LIMIT_PATH.unlink()
+
+
+@st.fragment(run_every="1s")
+def _render_rate_limit_countdown() -> None:
+    reset_at = get_rate_limit_reset()
+    remaining = int(reset_at - time.time()) if reset_at else 0
+
+    if reset_at and remaining > 0:
+        hrs, rem = divmod(remaining, 3600)
+        mins, secs = divmod(rem, 60)
+        reset_clock = datetime.fromtimestamp(reset_at).strftime("%I:%M %p").lstrip("0")
+        st.warning(
+            f"Your Spotify API limit resets in **{hrs:02d}h {mins:02d}m {secs:02d}s** "
+            f"(around **{reset_clock}**)."
+        )
+    elif reset_at and remaining <= 0:
+        st.success("Your rate limit window should be clear now—try reconnecting below.")
 
 
 def render_auth_error(error_msg: str) -> None:
@@ -73,6 +125,7 @@ def render_auth_error(error_msg: str) -> None:
 
             if CACHE_PATH.exists():
                 CACHE_PATH.unlink()
+            clear_rate_limit()
             load_dotenv(ENV_PATH, override=True)
             st.session_state.pop("current_user", None)
             st.rerun()
@@ -84,6 +137,37 @@ def render_auth_error(error_msg: str) -> None:
         st.rerun()
 
     st.stop()
+
+
+def render_api_error(reason: str, is_rate_limit: bool = False) -> None:
+    if is_rate_limit:
+        st.error("**Spotify API Rate Limit Reached**")
+        _render_rate_limit_countdown()
+        st.markdown(
+            "Spotify enforces a strict 24-hour API quota for personal apps. "
+            "While you wait for it to reset, would you like to preview what the app looks like using sample data?"
+        )
+    else:
+        st.error("**Couldn't Connect to Spotify**")
+        st.warning(f"**Details:** `{reason}`")
+        st.markdown("Would you like to retry or preview the app in Demo Mode?")
+
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("Retry Connection", type="primary", width="stretch"):
+            clear_rate_limit()
+            st.session_state.pop("current_user", None)
+            st.rerun()
+    with col2:
+        if st.button("Preview in Demo Mode", width="stretch"):
+            st.session_state.demo_mode = True
+            st.session_state.demo_reason = reason
+            st.session_state.pop("current_user", None)
+            st.rerun()
+
+
+    st.stop()
+
 
 def get_spotify_client():
     if st.session_state.get("demo_mode"):
@@ -110,16 +194,24 @@ def get_current_user(sp):
     if "current_user" in st.session_state:
         return st.session_state.current_user
 
+    # Avoid burning an API call if we already know we're rate-limited
+    if not st.session_state.get("demo_mode"):
+        reset_at = get_rate_limit_reset()
+        if reset_at and reset_at > time.time():
+            render_api_error("HTTP 429: Rate limit active", is_rate_limit=True)
+
     try:
         st.session_state.current_user = sp.current_user()
+        if not st.session_state.get("demo_mode"):
+            clear_rate_limit()
     except SpotifyOauthError as e:
         render_auth_error(str(e))
     except SpotifyException as e:
-        st.session_state.demo_mode = True
-        st.session_state.demo_reason = f"HTTP {e.http_status}: {e.reason or 'Spotify API unavailable'}"
-        mock = MockSpotifyClient()
-        st.session_state.current_user = mock.current_user()
-        st.rerun()
+        is_429 = e.http_status == 429
+        if is_429:
+            record_rate_limit(e)
+        reason = f"HTTP {e.http_status}: {e.reason or 'Spotify API unavailable'}"
+        render_api_error(reason, is_rate_limit=is_429)
 
     return st.session_state.current_user
 
@@ -129,6 +221,7 @@ def clear_credentials() -> None:
         CACHE_PATH.unlink()
     if ENV_PATH.exists():
         ENV_PATH.unlink()
+    clear_rate_limit()
 
     for key in ("SPOTIPY_CLIENT_ID", "SPOTIPY_CLIENT_SECRET", "SPOTIPY_REDIRECT_URI"):
         os.environ.pop(key, None)

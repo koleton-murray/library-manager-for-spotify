@@ -8,7 +8,7 @@ from core.tracks import fetch_editable_playlists, fetch_playlist_tracks, get_pla
 sp = get_spotify_client()
 user = get_current_user(sp)
 
-st.title("📥 Import / Restore Playlist")
+st.title("⬇️ Import Playlists")
 st.caption("Restore a playlist from a CSV/JSON backup or paste a list of songs to match and import.")
 
 if "playlists" not in st.session_state:

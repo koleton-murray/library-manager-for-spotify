@@ -5,7 +5,7 @@ from core.tracks import fetch_editable_playlists, get_playlist_count
 sp = get_spotify_client()
 user = get_current_user(sp)
 
-st.title("✏️ Playlist Editor")
+st.title("✏️ Manage Playlists")
 st.caption("Edit playlist names and descriptions, bulk-toggle visibility, or clean up empty and unwanted playlists.")
 
 if "playlists" not in st.session_state:

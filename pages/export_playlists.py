@@ -23,7 +23,7 @@ LIKED_SONGS_PL = {
 
 EXPORT_FIELDS = ["name", "artist", "album", "release_date", "duration", "added_at", "uri", "isrc"]
 
-st.title("📤 Export Playlists")
+st.title("⬆️ Export Playlists")
 st.caption("Back up any playlist to a downloadable CSV or JSON file (multiple playlists bundle into a ZIP).")
 
 if "playlists" not in st.session_state:
