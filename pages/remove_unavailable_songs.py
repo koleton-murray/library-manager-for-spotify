@@ -1,19 +1,13 @@
 import streamlit as st
 from core.auth import get_spotify_client
+from core.playlist_grid import render_playlist_grid
 from core.tracks import (
     fetch_editable_playlists,
     fetch_liked_tracks,
     fetch_playlist_tracks,
-    get_playlist_count,
 )
 
 sp = get_spotify_client()
-
-LIKED_SONGS_PL = {
-    "id": "__liked_songs__",
-    "name": "❤️ Liked Songs",
-    "is_liked": True,
-}
 
 if "playlists" not in st.session_state:
     with st.spinner("Loading your editable playlists..."):
@@ -29,6 +23,7 @@ if "unavail_tracks" not in st.session_state:
 if "unavail_confirming" not in st.session_state:
     st.session_state.unavail_confirming = False
 
+
 def scan_playlist(pl):
     if pl.get("is_liked"):
         tracks = fetch_liked_tracks(sp, market="from_token")
@@ -37,6 +32,7 @@ def scan_playlist(pl):
     unavailable = [t for t in tracks if t["is_playable"] is False or t["restrictions"]]
     unavailable.sort(key=lambda t: t["name"].lower())
     return len(tracks), unavailable
+
 
 def select_playlist(pl):
     st.session_state.unavail_active_pl = pl
@@ -48,47 +44,29 @@ def select_playlist(pl):
         if not unavailable:
             st.session_state.unavail_scanned[pl["id"]] = "clean"
 
-all_playlists = [LIKED_SONGS_PL] + st.session_state.playlists
-
-with st.sidebar:
-    st.subheader("Pick a Playlist")
-    unscanned = [p for p in all_playlists if p["id"] not in st.session_state.unavail_scanned]
-    done = [p for p in all_playlists if p["id"] in st.session_state.unavail_scanned]
-
-    if unscanned:
-        st.caption(f"TO SCAN ({len(unscanned)})")
-        for pl in unscanned:
-            is_active = st.session_state.unavail_active_pl and st.session_state.unavail_active_pl["id"] == pl["id"]
-            label = pl["name"] if pl.get("is_liked") else f"{pl['name']} ({get_playlist_count(pl)})"
-            if st.button(
-                label,
-                key=f"ua_pl_{pl['id']}",
-                type="primary" if is_active else "secondary",
-                width="stretch",
-            ):
-                select_playlist(pl)
-                st.rerun()
-    else:
-        st.success("All playlists scanned!")
-
-    if done:
-        st.divider()
-        st.caption(f"ALREADY SCANNED ({len(done)})")
-        for pl in done:
-            status = st.session_state.unavail_scanned[pl["id"]]
-            if st.button(f"✓ {pl['name']} — {status}", key=f"ua_done_{pl['id']}", width="stretch"):
-                select_playlist(pl)
-                st.rerun()
 
 pl = st.session_state.unavail_active_pl
+
 if not pl:
     st.title("🚫 Remove Unavailable Songs")
     st.caption(
         "Scan any playlist for grayed-out, delisted, or region-restricted "
         "tracks so you can clear them out in one click."
     )
-    st.info("Pick any playlist from the sidebar to scan.")
+    picked = render_playlist_grid(
+        st.session_state.playlists,
+        key="ua",
+        scanned_map=st.session_state.unavail_scanned,
+    )
+    if picked:
+        select_playlist(picked)
+        st.rerun()
     st.stop()
+
+if st.button("← All Playlists"):
+    st.session_state.unavail_active_pl = None
+    st.session_state.unavail_confirming = False
+    st.rerun()
 
 st.title(pl["name"])
 total_checked = st.session_state.unavail_total
