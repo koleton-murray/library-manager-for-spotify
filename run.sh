@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
 set -e
 
-# If the server is already running on port 8501, just reopen the browser and exit
-if /usr/sbin/lsof -i :8501 -sTCP:LISTEN >/dev/null 2>&1; then
-    open "http://localhost:8501"
-    exit 0
-fi
-
 # Always run from the project root
 cd "$(dirname "$0")"
 
@@ -18,4 +12,4 @@ if [ ! -d ".venv" ]; then
   .venv/bin/pip install -r requirements.txt
 fi
 
-nohup .venv/bin/streamlit run app.py >/tmp/spotify-library-manager.log 2>&1 &
+exec .venv/bin/python desktop.py

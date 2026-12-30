@@ -1,7 +1,4 @@
 import html
-import os
-import signal
-import subprocess
 import base64
 import streamlit as st
 from pathlib import Path
@@ -214,30 +211,6 @@ st.html(
             max-height: none !important;
             width: auto !important;
         }}
-
-        /* Pin the sidebar user content (Quit button) to the bottom */
-        [data-testid="stSidebarContent"] {{
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-        }}
-        [data-testid="stSidebarUserContent"] {{
-            margin-top: auto;
-            padding-top: 1rem;
-        }}
-
-        /* Subtle red hover styling for the Quit App button */
-        [data-testid="stSidebarUserContent"] button {{
-            border: 1px solid rgba(255, 75, 75, 0.35);
-            color: rgba(255, 110, 110, 0.9);
-            background-color: rgba(255, 75, 75, 0.06);
-            transition: all 0.15s ease;
-        }}
-        [data-testid="stSidebarUserContent"] button:hover {{
-            border-color: rgba(255, 75, 75, 0.8);
-            color: #ffffff;
-            background-color: rgba(255, 75, 75, 0.22);
-        }}
     </style>
     <div style="display:flex; align-items:center; justify-content:space-between;
                 padding:4px 0 12px 0; border-bottom:1px solid rgba(250,250,250,0.12); margin-bottom:14px;">
@@ -249,19 +222,6 @@ st.html(
     </div>
     """
 )
-
-# # --- Pinned Sidebar Quit Button ---
-with st.sidebar:
-    if st.button("⏻  Quit App", width="stretch"):
-        subprocess.run(
-            [
-                "osascript",
-                "-e",
-                'tell application "Safari" to close (every tab of every window whose URL starts with "http://localhost:8501")',
-            ],
-            check=False,
-        )
-        os.kill(os.getpid(), signal.SIGTERM)
 
 if st.session_state.get("demo_mode"):
     col_msg, col_btn = st.columns([4, 1], vertical_alignment="center")

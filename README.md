@@ -1,6 +1,10 @@
+<p align="center">
+  <img src="assets/icon.png" alt="Spotify Library Manager Icon" width="120" />
+</p>
+
 # 🎵 Spotify Library Manager
 
-A local Streamlit web app for cleaning, organizing, backing up, and exploring your Spotify library using the Spotify Web API (`spotipy`).
+A local Streamlit desktop and web app for cleaning, organizing, backing up, and exploring your Spotify library using the Spotify Web API (`spotipy`).
 
 ## Features
 
@@ -26,7 +30,9 @@ A local Streamlit web app for cleaning, organizing, backing up, and exploring yo
 ## Setup
 
 ### 1. Create a Spotify Developer App
-1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and click **Create app**.
+> **Note:** A **Spotify Premium** membership is required to create and use a Spotify Developer App with this tool.
+
+1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), log in with your Spotify account, and click **Create app**.
 2. Fill in the app details:
    * **App name:** `Spotify Library Manager` (or any name you like)
    * **App description:** `Personal Streamlit app for managing Spotify playlists and viewing listening stats.`
@@ -35,25 +41,49 @@ A local Streamlit web app for cleaning, organizing, backing up, and exploring yo
 3. Under **Which API/SDKs are you planning to use?**, select **Web API**.
 4. Save the app, then copy your **Client ID** and **Client Secret**.
 
-### 2. Install & Configure
+### 2. Clone the Repository
 ```bash
-git clone [https://github.com/](https://github.com/)koleton-murray/spotify-library-manager.git
+git clone https://github.com/koleton-murray/spotify-library-manager.git
 cd spotify-library-manager
-
-python3 -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-pip install -r requirements.txt
-cp .env.example .env
-
-Open `.env` and paste your `SPOTIPY_CLIENT_ID` and `SPOTIPY_CLIENT_SECRET`.
+```
+*(No manual `.env` setup needed—on first launch, the app will prompt you to paste your **Client ID** and **Client Secret** directly into the UI and save them locally to `.env`. You can still copy `.env.example` to `.env` manually if you prefer.)*
 
 ### 3. Run the App
+
+#### Option A: Native macOS App (Recommended on Mac)
+Run the one-time installer script:
 ```bash
+chmod +x install_mac_app.sh
+./install_mac_app.sh
+```
+This sets up `.venv`, installs dependencies, generates the app icon from `assets/icon.png`, and creates **`/Applications/Spotify Library Manager.app`** wrapped in a native macOS window (`pywebview`).
+
+* Launch it from **Applications**, **Spotlight**, or drag it to your **Dock**.
+* Quit cleanly anytime with `Cmd + Q` (this automatically stops the background Streamlit server).
+
+#### Option B: Run from Terminal (macOS / Windows / Linux)
+To launch the native desktop window from your terminal (auto-bootstraps `.venv`):
+```bash
+./run.sh
+```
+
+Or set up manually and run in your browser:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The first time you run the app, a browser tab will open to authorize your Spotify account. Spotipy caches your token locally in `.cache`.
+The first time you run the app, a browser window will open to authorize your Spotify account. Spotipy caches your token locally in `.cache`.
+
+---
+
+## Updating an Outdated Spotify Client Secret
+If you rotate your Client Secret in the Spotify Developer Dashboard, the app will automatically detect the invalid credentials and show a **Spotify Authentication Required** screen:
+1. Copy your new secret from the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) → **Settings**.
+2. Paste your **Client ID** and new **Client Secret** into the in-app form and click **Save & Connect**.
+3. The app automatically updates your local `.env`, clears the stale `.cache` token, and reconnects.
 
 ---
 
@@ -62,12 +92,26 @@ Spotify Development Mode apps enforce a rolling 24-hour API quota. This app cach
 
 ---
 
+## Troubleshooting
+* **Port `8501` already in use:** If a previous background server is stuck, kill it with:
+  ```bash
+  lsof -ti:8501 | xargs kill -9
+  ```
+* **macOS Dock icon didn't update:** If you re-run `./install_mac_app.sh` and macOS still shows an older icon, refresh the Dock cache with:
+  ```bash
+  killall Dock
+  ```
+
+---
+
 ## Project Structure
 ```text
 ├── .streamlit/
 │   └── config.toml          # Minimal toolbar config
+├── assets/
+│   └── icon.png             # App icon source (used for sidebar logo & macOS .icns)
 ├── core/
-│   ├── auth.py              # Spotify OAuth, user caching, & Demo Mode fallback
+│   ├── auth.py              # Spotify OAuth, secret validation, & Demo Mode fallback
 │   ├── mock_spotify.py      # Offline dummy client for Demo Mode
 │   └── tracks.py            # Shared playlist & track helpers
 ├── pages/
@@ -80,7 +124,10 @@ Spotify Development Mode apps enforce a rolling 24-hour API quota. This app cach
 │   ├── playlist_editor.py
 │   ├── export_playlists.py
 │   └── import_playlist.py
-├── app.py                   # Entry point, navigation, & Library Overview
+├── app.py                   # Streamlit entry point, navigation, & Library Overview
+├── desktop.py               # Native macOS window wrapper (pywebview)
+├── install_mac_app.sh       # One-command macOS .app bundle & icon installer
+├── run.sh                   # Launcher script (bootstraps .venv & runs desktop.py)
 ├── .env.example
 ├── .gitignore
 └── requirements.txt
