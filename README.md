@@ -4,42 +4,53 @@
 
 # 🎵 Spotify Library Manager
 
-A local Streamlit desktop and web app for cleaning, organizing, backing up, and exploring your Spotify library using the Spotify Web API (`spotipy`). Built primarily for <strong>macOS</strong> (with a native app wrapper and one-command installer), with standard browser-based compatibility on Windows and Linux.
+A local Streamlit desktop and web app for cleaning, organizing, backing up, and exploring your Spotify library using the Spotify Web API (`spotipy`). Built primarily for **macOS** (with a native app wrapper and one-command installer), with standard browser-based compatibility on Windows and Linux.
 
 ## Features
 
 ### Insights
-* **My Stats:** View your top 10, 25, 50, or 99 tracks and artists across 1 Month, 6 Months, and 1 Year, with artist/decade breakdowns and one-click playlist snapshots.
+- **Library Overview:** Quick home-screen summary of your Spotify profile and playlists.
+- **My Stats:** View your top 10, 25, 50, or 99 tracks and artists across 1 Month, 6 Months, and 1 Year, with artist/decade breakdowns and one-click playlist snapshots.
 
 ### Between Playlists
-* **Sync Liked Songs:** Mirror your Liked Songs into a shareable playlist.
-* **Copy Songs:** Copy unique tracks from one playlist into another without adding duplicates.
-* **Remove Shared Songs:** Strip tracks from one playlist if they already exist in another.
+- **Sync Liked Songs:** Mirror your Liked Songs into a shareable playlist.
+- **Copy Songs:** Copy unique tracks from one playlist into another without adding duplicates.
+- **Remove Shared Songs:** Strip tracks from one playlist if they already exist in another.
 
 ### Single Playlist
-* **Remove Duplicate Songs:** Detect and clean duplicate tracks inside any playlist.
-* **Remove Unavailable Songs:** Clear out grayed-out or region-restricted tracks.
+- **Remove Duplicate Songs:** Detect and clean duplicate tracks inside any playlist.
+- **Remove Unavailable Songs:** Clear out grayed-out or region-restricted tracks.
 
 ### Manage & Backup
-* **Playlist Editor:** Edit names and descriptions, toggle visibility, or clean up empty playlists.
-* **Export Playlists:** Back up playlists to CSV or JSON (automatically bundled into a ZIP for multiple playlists).
-* **Import Playlist:** Restore from a CSV/JSON backup or paste a list of songs to match and import.
+- **Playlist Editor:** Edit names and descriptions, toggle visibility, or clean up empty playlists.
+- **Export Playlists:** Back up playlists to CSV or JSON (automatically bundled into a ZIP for multiple playlists).
+- **Import Playlist:** Restore from a CSV/JSON backup or paste a list of songs to match and import.
 
 ---
 
 ## Setup
 
-### 1. Create a Spotify Developer App
-> **Note:** A **Spotify Premium** membership is required to create and use a Spotify Developer App with this tool.
+**Prerequisites:** Python 3.10+, `git`, and a **Spotify Premium** account (required to create and use a Spotify Developer App with this tool).
 
+### 1. Create a Spotify Developer App
 1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), log in with your Spotify account, and click **Create app**.
 2. Fill in the app details:
-   * **App name:** `Spotify Library Manager` (or any name you like)
-   * **App description:** `Personal Streamlit app for managing Spotify playlists and viewing listening stats.`
-   * **Website:** Leave blank
-   * **Redirect URI:** `http://127.0.0.1:8888/callback`
+   - **App name:**
+     ```text
+     Spotify Library Manager
+     ```
+   - **App description:**
+     ```text
+     Personal Streamlit app for managing Spotify playlists and viewing listening stats.
+     ```
+   - **Website:** Leave blank
+   - **Redirect URI:**
+     ```text
+     http://127.0.0.1:8888/callback
+     ```
 3. Under **Which API/SDKs are you planning to use?**, select **Web API**.
 4. Save the app, then copy your **Client ID** and **Client Secret**.
+
 
 ### 2. Clone the Repository
 ```bash
@@ -50,7 +61,7 @@ cd spotify-library-manager
 
 ### 3. Run the App
 
-#### Option A: Native macOS App (Recommended on Mac)
+#### Option A: Native macOS App (Recommended)
 Run the one-time installer script:
 ```bash
 chmod +x install_mac_app.sh
@@ -58,19 +69,18 @@ chmod +x install_mac_app.sh
 ```
 This sets up `.venv`, installs dependencies, generates the app icon from `assets/icon.png`, and creates **`/Applications/Spotify Library Manager.app`** wrapped in a native macOS window (`pywebview`).
 
-* Launch it from **Applications**, **Spotlight**, or drag it to your **Dock**.
-* Quit cleanly anytime with `Cmd + Q` (this automatically stops the background Streamlit server).
+- Launch it from **Applications**, **Spotlight**, or drag it to your **Dock**.
+- Quit cleanly anytime with `Cmd + Q` (this automatically stops the background Streamlit server).
 
 > **Keep your local repo folder:** The installed `.app` is a lightweight wrapper that runs `run.sh` directly from this cloned folder (so code updates via `git pull` take effect automatically). Don't delete or move this folder—if you do relocate it, just re-run `./install_mac_app.sh` from the new path.
 
-
-#### Option B: Run from Terminal (macOS / Windows / Linux)
-To launch the native desktop window from your terminal (auto-bootstraps `.venv`):
+#### Option B: Run from Terminal (macOS / Linux / Windows)
+On **macOS or Linux**, launch the native desktop window from your terminal (auto-bootstraps `.venv`):
 ```bash
 ./run.sh
 ```
 
-Or set up manually and run in your browser:
+On **Windows** (or to run manually in your browser on any OS):
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
@@ -96,11 +106,11 @@ Spotify Development Mode apps enforce a rolling 24-hour API quota. This app cach
 ---
 
 ## Troubleshooting
-* **Port `8501` already in use:** If a previous background server is stuck, kill it with:
+- **Port `8501` already in use:** If a previous background server is stuck, kill it with:
   ```bash
   lsof -ti:8501 | xargs kill -9
   ```
-* **macOS Dock icon didn't update:** If you re-run `./install_mac_app.sh` and macOS still shows an older icon, refresh the Dock cache with:
+- **macOS Dock icon didn't update:** If you re-run `./install_mac_app.sh` and macOS still shows an older icon, refresh the Dock cache with:
   ```bash
   killall Dock
   ```
