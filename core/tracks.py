@@ -1,6 +1,12 @@
 import re
 from collections import defaultdict
 
+LIKED_SONGS_PL = {
+    "id": "__liked_songs__",
+    "name": "❤️ Liked Songs",
+    "is_liked": True,
+}
+
 def normalize_title(title):
     title = re.sub(r"\s*[\(\[].*?[\)\]]", "", title)
     title = re.sub(r"\s+-\s+.*", "", title)
@@ -133,3 +139,12 @@ def remove_playlist_tracks_safely(sp, playlist_id, all_tracks, to_delete):
         )
         target_pos = max(0, t["pos"] - removed_before + idx)
         sp.playlist_add_items(playlist_id, [t["uri"]], position=target_pos)
+
+def fetch_any_tracks(sp, pl, market=None):
+    """Fetch tracks from either Liked Songs or a regular playlist.
+
+    Returns (tracks, local_skipped).
+    """
+    if pl.get("is_liked"):
+        return fetch_liked_tracks(sp, market=market), 0
+    return fetch_playlist_tracks(sp, pl["id"], market=market)

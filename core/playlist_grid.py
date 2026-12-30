@@ -1,11 +1,5 @@
 import streamlit as st
-from core.tracks import get_playlist_count
-
-LIKED_SONGS_PL = {
-    "id": "__liked_songs__",
-    "name": "❤️ Liked Songs",
-    "is_liked": True,
-}
+from core.tracks import LIKED_SONGS_PL, get_playlist_count
 
 
 def _render_card_grid(playlists: list[dict], *, key_prefix: str, scanned_map: dict[str, str], cols_per_row: int = 2) -> dict | None:

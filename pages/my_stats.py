@@ -3,9 +3,10 @@ from datetime import datetime
 import html
 import pandas as pd
 import streamlit as st
-from core.auth import get_spotify_client, get_current_user
+from core.auth import get_current_user, get_spotify_client
+from core.library import refresh_playlists
 from core.loading import loading_task, queue_toast, run_in_batches
-from core.tracks import fetch_editable_playlists, format_duration
+from core.tracks import format_duration
 
 st.html("""
 <style>
@@ -222,8 +223,7 @@ if view_mode == "Tracks":
                     label=f"Adding tracks to '{pl_name}'",
                 )
                 task.write("Refreshing your playlist library...")
-                st.session_state.playlists = fetch_editable_playlists(sp)
-                st.session_state.pop("library_overview", None)
+                refresh_playlists(sp)
 
             queue_toast(f"Saved '{pl_name}' ({len(uris)} songs) to your library!", icon="✅")
             st.rerun()

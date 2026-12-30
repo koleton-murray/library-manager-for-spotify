@@ -1,20 +1,10 @@
 import streamlit as st
 from core.auth import get_spotify_client
+from core.library import build_playlist_options, ensure_playlists
 from core.loading import loading_task, queue_toast, run_in_batches
-from core.tracks import (
-    fetch_editable_playlists,
-    fetch_liked_tracks,
-    fetch_playlist_tracks,
-    get_playlist_count,
-)
+from core.tracks import fetch_any_tracks
 
 sp = get_spotify_client()
-
-LIKED_SONGS_PL = {
-    "id": "__liked_songs__",
-    "name": "❤️ Liked Songs",
-    "is_liked": True,
-}
 
 st.title("📋 Copy Songs")
 st.caption(
@@ -22,22 +12,13 @@ st.caption(
     "Exact duplicates are skipped automatically, and you can choose whether to include similar versions."
 )
 
-if "playlists" not in st.session_state:
-    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
-        task.write("Fetching editable playlists from Spotify...")
-        st.session_state.playlists = fetch_editable_playlists(sp)
-
-playlists = st.session_state.playlists
+playlists = ensure_playlists(sp)
 if not playlists:
     st.info("No editable playlists found.")
     st.stop()
 
-source_options = {"❤️ Liked Songs": LIKED_SONGS_PL}
-dest_options = {}
-for pl in playlists:
-    label = f"{pl['name']} ({get_playlist_count(pl)} tracks)"
-    source_options[label] = pl
-    dest_options[label] = pl
+source_options = build_playlist_options(playlists, include_liked=True)
+dest_options = build_playlist_options(playlists, include_liked=False)
 
 col1, col2 = st.columns(2)
 with col1:
@@ -64,13 +45,10 @@ if st.button(f"Scan '{src_pl['name']}' → '{dest_pl['name']}'", type="primary",
         expanded=True,
     ) as task:
         task.write(f"Fetching tracks from '{src_pl['name']}'...")
-        if src_pl.get("is_liked"):
-            src_tracks, src_local = fetch_liked_tracks(sp), 0
-        else:
-            src_tracks, src_local = fetch_playlist_tracks(sp, src_pl["id"])
+        src_tracks, src_local = fetch_any_tracks(sp, src_pl)
 
         task.write(f"Fetching tracks from '{dest_pl['name']}'...")
-        dest_tracks, _ = fetch_playlist_tracks(sp, dest_pl["id"])
+        dest_tracks, _ = fetch_any_tracks(sp, dest_pl)
 
         task.write(f"Comparing {len(src_tracks):,} tracks against {len(dest_tracks):,} tracks...")
         dest_uris = {t["uri"] for t in dest_tracks}

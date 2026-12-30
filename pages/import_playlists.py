@@ -2,9 +2,10 @@ import csv
 import io
 import json
 import streamlit as st
-from core.auth import get_spotify_client, get_current_user
+from core.auth import get_current_user, get_spotify_client
+from core.library import build_playlist_options, ensure_playlists, refresh_playlists
 from core.loading import loading_task, queue_toast, run_in_batches
-from core.tracks import fetch_editable_playlists, fetch_playlist_tracks, get_playlist_count
+from core.tracks import fetch_playlist_tracks
 
 sp = get_spotify_client()
 user = get_current_user(sp)
@@ -12,10 +13,7 @@ user = get_current_user(sp)
 st.title("⬇️ Import Playlists")
 st.caption("Restore a playlist from a CSV/JSON backup or paste a list of songs to match and import.")
 
-if "playlists" not in st.session_state:
-    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
-        task.write("Fetching editable playlists from Spotify...")
-        st.session_state.playlists = fetch_editable_playlists(sp)
+playlists = ensure_playlists(sp)
 if "import_matched" not in st.session_state:
     st.session_state.import_matched = None
 if "import_not_found" not in st.session_state:
@@ -47,7 +45,7 @@ def search_track(query):
 
 if source_mode == "Upload CSV / JSON backup":
     uploaded = st.file_uploader("Upload a .csv or .json file", type=["csv", "json"])
-    if uploaded and st.button("Load Backup File", type="primary", use_container_width=True):
+    if uploaded and st.button("Load Backup File", type="primary", width="stretch"):
         with loading_task(
             f"Reading '{uploaded.name}'...",
             done_label="Backup file processed",
@@ -89,7 +87,7 @@ else:
         height=180,
         placeholder="Mr. Brightside - The Killers\nDreams - Fleetwood Mac",
     )
-    if st.button("Match Songs on Spotify", type="primary", disabled=not pasted.strip(), use_container_width=True):
+    if st.button("Match Songs on Spotify", type="primary", disabled=not pasted.strip(), width="stretch"):
         lines = [ln.strip() for ln in pasted.splitlines() if ln.strip()]
         with loading_task(
             f"Searching Spotify for {len(lines)} song(s)...",
@@ -154,7 +152,7 @@ if dest_mode == "Create a new playlist":
     new_name = st.text_input("New playlist name", value="Imported Playlist").strip()
     make_public = st.checkbox("Make playlist public", value=False)
 else:
-    pl_options = {f"{p['name']} ({get_playlist_count(p)} tracks)": p for p in st.session_state.playlists}
+    pl_options = build_playlist_options(playlists)
     dest_label = st.selectbox("Select destination playlist", list(pl_options.keys()))
     target_pl = pl_options[dest_label]
 
@@ -164,7 +162,7 @@ if selected and (target_pl or new_name):
         if not target_pl
         else f"Add {len(selected)} Track(s) to '{target_pl['name']}'"
     )
-    if st.button(btn_text, type="primary", use_container_width=True):
+    if st.button(btn_text, type="primary", width="stretch"):
         st.session_state.import_confirming = True
 
 if st.session_state.import_confirming and selected:
@@ -172,7 +170,7 @@ if st.session_state.import_confirming and selected:
         dest_desc = f"**{target_pl['name']}**" if target_pl else f"new playlist **{new_name}**"
         st.warning(f"Confirm importing **{len(selected)} track(s)** into {dest_desc}?")
         c1, c2 = st.columns(2)
-        if c1.button("✓ Yes, Import Now", type="primary", use_container_width=True):
+        if c1.button("✓ Yes, Import Now", type="primary", width="stretch"):
             dest_name = target_pl["name"] if target_pl else new_name
             uris = list(dict.fromkeys(t["uri"] for t in selected))
 
@@ -184,8 +182,7 @@ if st.session_state.import_confirming and selected:
                 if not target_pl:
                     task.write(f"Creating playlist '{new_name}'...")
                     target_pl = sp.user_playlist_create(user["id"], name=new_name, public=make_public)
-                    st.session_state.playlists = fetch_editable_playlists(sp)
-                    st.session_state.pop("library_overview", None)
+                    refresh_playlists(sp)
                     uris_to_add = uris
                 else:
                     task.write(f"Checking existing tracks in '{target_pl['name']}'...")
@@ -210,6 +207,6 @@ if st.session_state.import_confirming and selected:
             queue_toast(msg, icon="✅")
             st.rerun()
 
-        if c2.button("Cancel", use_container_width=True):
+        if c2.button("Cancel", width="stretch"):
             st.session_state.import_confirming = False
             st.rerun()

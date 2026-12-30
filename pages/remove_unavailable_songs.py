@@ -1,19 +1,13 @@
 import streamlit as st
 from core.auth import get_spotify_client
-from core.loading import loading_task, queue_toast, run_in_batches
+from core.library import ensure_playlists, remove_tracks
+from core.loading import loading_task, queue_toast
 from core.playlist_grid import render_playlist_grid
-from core.tracks import (
-    fetch_editable_playlists,
-    fetch_liked_tracks,
-    fetch_playlist_tracks,
-)
+from core.tracks import fetch_any_tracks
 
 sp = get_spotify_client()
+playlists = ensure_playlists(sp)
 
-if "playlists" not in st.session_state:
-    with loading_task("Loading your editable playlists...", done_label="Playlists loaded") as task:
-        task.write("Fetching editable playlists from Spotify...")
-        st.session_state.playlists = fetch_editable_playlists(sp)
 if "unavail_scanned" not in st.session_state:
     st.session_state.unavail_scanned = {}
 if "unavail_active_pl" not in st.session_state:
@@ -27,10 +21,7 @@ if "unavail_confirming" not in st.session_state:
 
 
 def scan_playlist(pl):
-    if pl.get("is_liked"):
-        tracks = fetch_liked_tracks(sp, market="from_token")
-    else:
-        tracks, _ = fetch_playlist_tracks(sp, pl["id"], market="from_token")
+    tracks, _ = fetch_any_tracks(sp, pl, market="from_token")
     unavailable = [t for t in tracks if t["is_playable"] is False or t["restrictions"]]
     unavailable.sort(key=lambda t: t["name"].lower())
     return len(tracks), unavailable
@@ -61,7 +52,7 @@ if not pl:
         "tracks so you can clear them out in one click."
     )
     picked = render_playlist_grid(
-        st.session_state.playlists,
+        playlists,
         key="ua",
         scanned_map=st.session_state.unavail_scanned,
     )
@@ -128,23 +119,7 @@ if st.session_state.unavail_confirming and to_delete:
                     done_label="Tracks removed!",
                     expanded=True,
                 ) as task:
-                    if is_liked:
-                        ids = list(dict.fromkeys(t["id"] for t in to_delete if t["id"]))
-                        run_in_batches(
-                            ids,
-                            batch_size=50,
-                            action=lambda chunk: sp.current_user_saved_tracks_delete(tracks=chunk),
-                            label="Removing from Liked Songs",
-                        )
-                    else:
-                        uris = list(dict.fromkeys(t["uri"] for t in to_delete))
-                        run_in_batches(
-                            uris,
-                            batch_size=100,
-                            action=lambda chunk: sp.playlist_remove_all_occurrences_of_items(pl["id"], chunk),
-                            label=f"Removing from '{pl['name']}'",
-                        )
-
+                    remove_tracks(sp, pl, to_delete)
                     task.write("Refreshing playlist...")
                     st.session_state.unavail_total, st.session_state.unavail_tracks = scan_playlist(pl)
 

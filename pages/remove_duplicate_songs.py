@@ -1,21 +1,13 @@
 import streamlit as st
 from core.auth import get_spotify_client
-from core.loading import loading_task, queue_toast, run_in_batches
+from core.library import ensure_playlists, remove_tracks
+from core.loading import loading_task, queue_toast
 from core.playlist_grid import render_playlist_grid
-from core.tracks import (
-    fetch_editable_playlists,
-    fetch_liked_tracks,
-    fetch_playlist_tracks,
-    find_duplicate_groups,
-    remove_playlist_tracks_safely,
-)
+from core.tracks import fetch_any_tracks, find_duplicate_groups
 
 sp = get_spotify_client()
+playlists = ensure_playlists(sp)
 
-if "playlists" not in st.session_state:
-    with loading_task("Loading your editable playlists...", done_label="Playlists loaded") as task:
-        task.write("Fetching editable playlists from Spotify...")
-        st.session_state.playlists = fetch_editable_playlists(sp)
 if "dedup_scanned" not in st.session_state:
     st.session_state.dedup_scanned = {}
 if "dedup_active_pl" not in st.session_state:
@@ -28,13 +20,6 @@ if "dedup_confirming" not in st.session_state:
     st.session_state.dedup_confirming = False
 
 
-def scan_playlist(pl):
-    if pl.get("is_liked"):
-        return fetch_liked_tracks(sp)
-    tracks, _ = fetch_playlist_tracks(sp, pl["id"])
-    return tracks
-
-
 def select_playlist(pl):
     st.session_state.dedup_active_pl = pl
     st.session_state.dedup_confirming = False
@@ -44,7 +29,7 @@ def select_playlist(pl):
         expanded=True,
     ) as task:
         task.write("Fetching tracks from Spotify...")
-        tracks = scan_playlist(pl)
+        tracks, _ = fetch_any_tracks(sp, pl)
         task.write(f"Analyzing {len(tracks):,} tracks for duplicates...")
         dups = find_duplicate_groups(tracks)
         st.session_state.dedup_tracks = tracks
@@ -62,7 +47,7 @@ if not pl:
         "in any playlist, and safely remove the ones you don't need."
     )
     picked = render_playlist_grid(
-        st.session_state.playlists,
+        playlists,
         key="dd",
         scanned_map=st.session_state.dedup_scanned,
     )
@@ -131,21 +116,14 @@ if st.session_state.dedup_confirming and to_delete:
                     done_label="Tracks removed!",
                     expanded=True,
                 ) as task:
-                    if is_liked:
-                        ids = list(dict.fromkeys(t["id"] for t in to_delete if t["id"]))
-                        run_in_batches(
-                            ids,
-                            batch_size=50,
-                            action=lambda chunk: sp.current_user_saved_tracks_delete(tracks=chunk),
-                            label="Removing from Liked Songs",
-                        )
-                    else:
+                    if not is_liked:
                         task.write(f"Updating '{pl['name']}' on Spotify...")
-                        remove_playlist_tracks_safely(sp, pl["id"], tracks, to_delete)
+                    remove_tracks(sp, pl, to_delete, all_tracks=tracks)
 
                     task.write("Refreshing playlist...")
-                    st.session_state.dedup_tracks = scan_playlist(pl)
-                    st.session_state.dedup_dups = find_duplicate_groups(st.session_state.dedup_tracks)
+                    refreshed, _ = fetch_any_tracks(sp, pl)
+                    st.session_state.dedup_tracks = refreshed
+                    st.session_state.dedup_dups = find_duplicate_groups(refreshed)
 
                 st.session_state.dedup_scanned[pl["id"]] = f"removed {len(to_delete)}"
                 st.session_state.dedup_confirming = False

@@ -6,40 +6,24 @@ import zipfile
 from datetime import datetime
 import streamlit as st
 from core.auth import get_spotify_client
+from core.library import build_playlist_options, ensure_playlists
 from core.loading import loading_task, queue_toast, run_in_batches
-from core.tracks import (
-    fetch_editable_playlists,
-    fetch_liked_tracks,
-    fetch_playlist_tracks,
-    get_playlist_count,
-)
+from core.tracks import LIKED_SONGS_PL, fetch_any_tracks
 
 sp = get_spotify_client()
-
-LIKED_SONGS_PL = {
-    "id": "__liked_songs__",
-    "name": "❤️ Liked Songs",
-    "is_liked": True,
-}
 
 EXPORT_FIELDS = ["name", "artist", "album", "release_date", "duration", "added_at", "uri", "isrc"]
 
 st.title("⬆️ Export Playlists")
 st.caption("Back up any playlist to a downloadable CSV or JSON file (multiple playlists bundle into a ZIP).")
 
-if "playlists" not in st.session_state:
-    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
-        task.write("Fetching editable playlists from Spotify...")
-        st.session_state.playlists = fetch_editable_playlists(sp)
-
-pl_options = {"❤️ Liked Songs": LIKED_SONGS_PL}
-for pl in st.session_state.playlists:
-    pl_options[f"{pl['name']} ({get_playlist_count(pl)} tracks)"] = pl
+playlists = ensure_playlists(sp)
+pl_options = build_playlist_options(playlists, include_liked=True)
 
 selected_labels = st.multiselect(
     "Select playlists to export",
     list(pl_options.keys()),
-    default=["❤️ Liked Songs"],
+    default=[LIKED_SONGS_PL["name"]],
 )
 
 fmt = st.radio("Export format", ["CSV (spreadsheets)", "JSON (structured backup)"], horizontal=True)
@@ -69,7 +53,7 @@ if st.button(
     f"Prepare Export ({len(selected_labels)} selected)",
     type="primary",
     disabled=not selected_labels,
-    use_container_width=True,
+    width="stretch",
 ):
     ext = "csv" if is_csv else "json"
     date_tag = datetime.now().strftime("%Y-%m-%d")
@@ -82,10 +66,7 @@ if st.button(
     ) as task:
         def _fetch_one(chunk):
             pl = pl_options[chunk[0]]
-            if pl.get("is_liked"):
-                tracks = fetch_liked_tracks(sp)
-            else:
-                tracks, _ = fetch_playlist_tracks(sp, pl["id"])
+            tracks, _ = fetch_any_tracks(sp, pl)
             exported[pl["name"]] = tracks
 
         run_in_batches(
@@ -130,5 +111,5 @@ if payload:
         file_name=payload["filename"],
         mime=payload["mime"],
         type="primary",
-        use_container_width=True,
+        width="stretch",
     )

@@ -1,8 +1,9 @@
 from datetime import datetime
 import streamlit as st
-from core.auth import get_spotify_client, get_current_user
+from core.auth import get_current_user, get_spotify_client
+from core.library import ensure_playlists, refresh_playlists
 from core.loading import loading_task, queue_toast, run_in_batches
-from core.tracks import fetch_editable_playlists, fetch_liked_tracks, get_playlist_count
+from core.tracks import fetch_liked_tracks, get_playlist_count
 
 sp = get_spotify_client()
 
@@ -15,10 +16,7 @@ DEFAULT_DESCRIPTION = "A taste of the music I like. (A duplicate of my liked son
 st.title("🔄 Sync Liked Songs")
 st.caption("Mirror your Liked Songs to a shareable playlist so friends can listen and follow along.")
 
-if "playlists" not in st.session_state:
-    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
-        task.write("Fetching editable playlists from Spotify...")
-        st.session_state.playlists = fetch_editable_playlists(sp)
+playlists = ensure_playlists(sp)
 if "sync_confirming" not in st.session_state:
     st.session_state.sync_confirming = False
 
@@ -29,7 +27,6 @@ mode = st.radio(
     on_change=lambda: st.session_state.update(sync_confirming=False),
 )
 
-playlists = st.session_state.playlists
 pl_names = [pl["name"] for pl in playlists]
 
 target_pl = None
@@ -135,7 +132,7 @@ if st.session_state.sync_confirming:
                         public=make_public,
                         description=new_description,
                     )
-                    st.session_state.playlists = fetch_editable_playlists(sp)
+                    refresh_playlists(sp)
                     task.write(f"Uploading {len(uris):,} tracks...")
                     run_in_batches(
                         uris,
