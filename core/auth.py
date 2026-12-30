@@ -122,3 +122,15 @@ def get_current_user(sp):
         st.rerun()
 
     return st.session_state.current_user
+
+
+def clear_credentials() -> None:
+    if CACHE_PATH.exists():
+        CACHE_PATH.unlink()
+    if ENV_PATH.exists():
+        ENV_PATH.unlink()
+
+    for key in ("SPOTIPY_CLIENT_ID", "SPOTIPY_CLIENT_SECRET", "SPOTIPY_REDIRECT_URI"):
+        os.environ.pop(key, None)
+
+    st.session_state.clear()

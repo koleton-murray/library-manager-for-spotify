@@ -3,7 +3,7 @@ import base64
 import streamlit as st
 from pathlib import Path
 from PIL import Image
-from core.auth import get_spotify_client, get_current_user
+from core.auth import get_spotify_client, get_current_user, clear_credentials
 from core.tracks import fetch_editable_playlists, get_playlist_count
 
 ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
@@ -211,6 +211,16 @@ st.html(
             max-height: none !important;
             width: auto !important;
         }}
+        /* Pin sidebar user content to the bottom */
+        [data-testid="stSidebarContent"] {{
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }}
+        [data-testid="stSidebarUserContent"] {{
+            margin-top: auto;
+            padding-top: 1rem;
+        }}
     </style>
     <div style="display:flex; align-items:center; justify-content:space-between;
                 padding:4px 0 12px 0; border-bottom:1px solid rgba(250,250,250,0.12); margin-bottom:14px;">
@@ -222,6 +232,14 @@ st.html(
     </div>
     """
 )
+
+with st.sidebar:
+    with st.popover("🔑 Clear Credentials", width="stretch"):
+        st.caption("This will remove your saved `.env` keys and `.cache` token so you can re-enter them.")
+        if st.button("Confirm & Reset", type="primary", width="stretch"):
+            clear_credentials()
+            st.rerun()
+
 
 if st.session_state.get("demo_mode"):
     col_msg, col_btn = st.columns([4, 1], vertical_alignment="center")
