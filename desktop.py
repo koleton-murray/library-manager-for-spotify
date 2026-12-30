@@ -3,6 +3,18 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+
+if sys.platform == "darwin":
+    try:
+        from Foundation import NSBundle
+
+        bundle = NSBundle.mainBundle()
+        info = bundle.localizedInfoDictionary() or bundle.infoDictionary()
+        if info:
+            info["CFBundleName"] = "Spotify Library Manager"
+    except ImportError:
+        pass
+
 import webview
 
 PORT = 8501
