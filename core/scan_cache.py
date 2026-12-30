@@ -1,0 +1,166 @@
+import json
+import os
+from pathlib import Path
+import time
+from typing import Any
+
+import streamlit as st
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+SCAN_CACHE_PATH = PROJECT_ROOT / ".scan_cache.json"
+DEFAULT_CACHE_TTL_SECONDS = 24 * 60 * 60  # 24 hours
+
+
+def _get_namespace() -> str:
+    if st.session_state.get("demo_mode"):
+        return "demo"
+    user = st.session_state.get("current_user") or {}
+    return user.get("id") or "default"
+
+
+def _load_raw_cache() -> dict[str, Any]:
+    if not SCAN_CACHE_PATH.exists():
+        return {}
+    try:
+        data = json.loads(SCAN_CACHE_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_raw_cache(data: dict[str, Any]) -> None:
+    tmp_path = SCAN_CACHE_PATH.with_suffix(".json.tmp")
+    try:
+        tmp_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp_path, SCAN_CACHE_PATH)
+    except OSError:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def _is_fresh(ts: float | None, ttl: int = DEFAULT_CACHE_TTL_SECONDS) -> bool:
+    if not isinstance(ts, (int, float)):
+        return False
+    return (time.time() - ts) < ttl
+
+
+def format_relative_time(ts: float | None) -> str:
+    if not isinstance(ts, (int, float)):
+        return ""
+    elapsed = max(0, int(time.time() - ts))
+    if elapsed < 60:
+        return "just now"
+    if elapsed < 3600:
+        return f"{elapsed // 60}m ago"
+    if elapsed < 86400:
+        return f"{elapsed // 3600}h ago"
+    return f"{elapsed // 86400}d ago"
+
+
+# --- Library Overview Cache ---
+
+
+def get_cached_overview(ttl: int = DEFAULT_CACHE_TTL_SECONDS) -> dict[str, Any] | None:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    entry = (data.get(ns) or {}).get("library_overview")
+    if not isinstance(entry, dict):
+        return None
+    if not _is_fresh(entry.get("scanned_at"), ttl):
+        return None
+    if "playlists" not in entry or "liked_total" not in entry:
+        return None
+    return entry
+
+
+def save_cached_overview(playlists: list[dict], liked_total: int) -> None:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    ns_bucket = data.setdefault(ns, {})
+    ns_bucket["library_overview"] = {
+        "playlists": playlists,
+        "liked_total": liked_total,
+        "scanned_at": time.time(),
+    }
+    _save_raw_cache(data)
+
+
+def invalidate_cached_overview() -> None:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    ns_bucket = data.get(ns)
+    if isinstance(ns_bucket, dict) and "library_overview" in ns_bucket:
+        ns_bucket.pop("library_overview", None)
+        _save_raw_cache(data)
+
+
+# --- Per-Page Playlist Scan Cache ---
+
+
+def get_recent_scans(
+    scan_type: str,
+    *,
+    ttl: int = DEFAULT_CACHE_TTL_SECONDS,
+) -> dict[str, dict[str, Any]]:
+    """Return {playlist_id: scan_entry} for all recent scans of the given scan_type."""
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    scans = ((data.get(ns) or {}).get("scans") or {}).get(scan_type) or {}
+    if not isinstance(scans, dict):
+        return {}
+    return {
+        pl_id: entry
+        for pl_id, entry in scans.items()
+        if isinstance(entry, dict) and _is_fresh(entry.get("scanned_at"), ttl)
+    }
+
+
+def get_cached_scan(
+    scan_type: str,
+    playlist_id: str,
+    *,
+    ttl: int = DEFAULT_CACHE_TTL_SECONDS,
+) -> dict[str, Any] | None:
+    return get_recent_scans(scan_type, ttl=ttl).get(playlist_id)
+
+
+def save_scan_result(
+    scan_type: str,
+    playlist_id: str,
+    *,
+    status: str,
+    track_count: int,
+    results: dict[str, Any] | None = None,
+) -> None:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    scans = data.setdefault(ns, {}).setdefault("scans", {}).setdefault(scan_type, {})
+    scans[playlist_id] = {
+        "status": status,
+        "track_count": track_count,
+        "scanned_at": time.time(),
+        "results": results or {},
+    }
+    _save_raw_cache(data)
+
+
+def update_scan_status(scan_type: str, playlist_id: str, status: str) -> None:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    scans = data.setdefault(ns, {}).setdefault("scans", {}).setdefault(scan_type, {})
+    existing = scans.get(playlist_id) if isinstance(scans.get(playlist_id), dict) else {}
+    existing["status"] = status
+    existing["scanned_at"] = time.time()
+    scans[playlist_id] = existing
+    _save_raw_cache(data)
+
+
+def clear_scan_cache_file() -> None:
+    if SCAN_CACHE_PATH.exists():
+        try:
+            SCAN_CACHE_PATH.unlink()
+        except OSError:
+            pass

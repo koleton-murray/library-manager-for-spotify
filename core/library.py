@@ -1,5 +1,6 @@
 import streamlit as st
 from core.loading import loading_task, run_in_batches
+from core.scan_cache import get_cached_overview, invalidate_cached_overview
 from core.tracks import (
     LIKED_SONGS_PL,
     fetch_editable_playlists,
@@ -8,11 +9,16 @@ from core.tracks import (
 )
 
 def ensure_playlists(sp) -> list[dict]:
-    """Return cached editable playlists, fetching them once with a status indicator."""
+    """Return cached editable playlists, checking local disk cache before Spotify."""
     if "playlists" not in st.session_state:
-        with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
-            task.write("Fetching editable playlists from Spotify...")
-            st.session_state.playlists = fetch_editable_playlists(sp)
+        cached = get_cached_overview()
+        if cached:
+            st.session_state.library_overview = cached
+            st.session_state.playlists = cached["playlists"]
+        else:
+            with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
+                task.write("Fetching editable playlists from Spotify...")
+                st.session_state.playlists = fetch_editable_playlists(sp)
     return st.session_state.playlists
 
 
@@ -20,6 +26,7 @@ def refresh_playlists(sp) -> list[dict]:
     """Re-fetch editable playlists and invalidate the home page overview cache."""
     st.session_state.playlists = fetch_editable_playlists(sp)
     st.session_state.pop("library_overview", None)
+    invalidate_cached_overview()
     return st.session_state.playlists
 
 

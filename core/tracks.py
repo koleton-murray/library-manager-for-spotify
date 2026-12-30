@@ -114,7 +114,7 @@ def fetch_liked_tracks(sp, market=None):
 def find_duplicate_groups(tracks):
     groups = defaultdict(list)
     for t in tracks:
-        groups[t["norm_key"]].append(t)
+        groups[tuple(t["norm_key"])].append(t)
     duplicates = [g for g in groups.values() if len(g) > 1]
     duplicates.sort(key=lambda g: g[0]["name"].lower())
     return duplicates

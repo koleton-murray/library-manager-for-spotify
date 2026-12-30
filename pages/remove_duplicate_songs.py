@@ -3,26 +3,51 @@ from core.auth import get_spotify_client
 from core.library import ensure_playlists, remove_tracks
 from core.loading import loading_task, queue_toast
 from core.playlist_grid import render_playlist_grid
+from core.scan_cache import (
+    format_relative_time,
+    get_cached_scan,
+    get_recent_scans,
+    save_scan_result,
+    update_scan_status,
+)
 from core.tracks import fetch_any_tracks, find_duplicate_groups
+
+SCAN_TYPE = "dedup"
 
 sp = get_spotify_client()
 playlists = ensure_playlists(sp)
 
-if "dedup_scanned" not in st.session_state:
-    st.session_state.dedup_scanned = {}
 if "dedup_active_pl" not in st.session_state:
     st.session_state.dedup_active_pl = None
 if "dedup_tracks" not in st.session_state:
     st.session_state.dedup_tracks = []
 if "dedup_dups" not in st.session_state:
     st.session_state.dedup_dups = []
+if "dedup_scanned_at" not in st.session_state:
+    st.session_state.dedup_scanned_at = None
 if "dedup_confirming" not in st.session_state:
     st.session_state.dedup_confirming = False
+if "dedup_pending_scan" not in st.session_state:
+    st.session_state.dedup_pending_scan = None
 
 
-def select_playlist(pl):
+def _queue_scan(pl: dict, is_rescan: bool) -> None:
+    st.session_state.dedup_pending_scan = (pl, is_rescan)
+
+
+def select_playlist(pl: dict, *, force_rescan: bool = False) -> None:
     st.session_state.dedup_active_pl = pl
     st.session_state.dedup_confirming = False
+
+    if not force_rescan:
+        cached = get_cached_scan(SCAN_TYPE, pl["id"])
+        cached_results = (cached or {}).get("results") or {}
+        if cached and "tracks" in cached_results and "duplicates" in cached_results:
+            st.session_state.dedup_tracks = cached_results["tracks"]
+            st.session_state.dedup_dups = cached_results["duplicates"]
+            st.session_state.dedup_scanned_at = cached.get("scanned_at")
+            return
+
     with loading_task(
         f"Scanning '{pl['name']}'...",
         done_label=f"Scanned '{pl['name']}'",
@@ -34,8 +59,17 @@ def select_playlist(pl):
         dups = find_duplicate_groups(tracks)
         st.session_state.dedup_tracks = tracks
         st.session_state.dedup_dups = dups
-        if not dups:
-            st.session_state.dedup_scanned[pl["id"]] = "clean"
+
+        status = "clean" if not dups else f"{len(dups)} duplicate group{'s' if len(dups) != 1 else ''}"
+        save_scan_result(
+            SCAN_TYPE,
+            pl["id"],
+            status=status,
+            track_count=len(tracks),
+            results={"tracks": tracks, "duplicates": dups},
+        )
+        saved = get_cached_scan(SCAN_TYPE, pl["id"])
+        st.session_state.dedup_scanned_at = (saved or {}).get("scanned_at")
 
 
 pl = st.session_state.dedup_active_pl
@@ -46,31 +80,64 @@ if not pl:
         "Find exact duplicates and similar versions (remasters, singles, deluxe editions) "
         "in any playlist, and safely remove the ones you don't need."
     )
-    picked = render_playlist_grid(
+
+    status_slot = st.empty()
+    pending = st.session_state.dedup_pending_scan
+    scanning_id = pending[0]["id"] if pending else None
+
+    recent_scans = get_recent_scans(SCAN_TYPE)
+    render_playlist_grid(
         playlists,
         key="dd",
-        scanned_map=st.session_state.dedup_scanned,
+        action_label="Scan",
+        rescan_label="Rescan",
+        scanned_map=recent_scans,
+        include_liked=True,
+        scanning_id=scanning_id,
+        on_action_click=_queue_scan,
+        hide_scanned_in_expander=True,
     )
-    if picked:
-        select_playlist(picked)
+
+    if pending:
+        pending_pl, is_rescan = pending
+        try:
+            with status_slot.container():
+                select_playlist(pending_pl, force_rescan=is_rescan)
+        finally:
+            st.session_state.dedup_pending_scan = None
         st.rerun()
+
     st.stop()
 
-if st.button("← All Playlists"):
-    st.session_state.dedup_active_pl = None
-    st.session_state.dedup_confirming = False
-    st.rerun()
+nav_left, nav_right = st.columns([4, 1], vertical_alignment="center")
+with nav_left:
+    if st.button("← All Playlists"):
+        st.session_state.dedup_active_pl = None
+        st.session_state.dedup_confirming = False
+        st.rerun()
+with nav_right:
+    if st.button("↻ Rescan", width="stretch"):
+        select_playlist(pl, force_rescan=True)
+        queue_toast(f"Rescanned '{pl['name']}'", icon="🔄")
+        st.rerun()
 
 st.title(pl["name"])
 tracks = st.session_state.dedup_tracks
 duplicates = st.session_state.dedup_dups
 is_liked = pl.get("is_liked", False)
+scanned_rel = format_relative_time(st.session_state.dedup_scanned_at)
 
 if not duplicates:
-    st.success(f"No potential duplicates found ({len(tracks)} tracks checked).")
+    msg = f"No potential duplicates found ({len(tracks)} tracks checked)."
+    if scanned_rel:
+        msg += f" Last scanned {scanned_rel}."
+    st.success(msg)
     st.stop()
 
-st.caption(f"Found **{len(duplicates)}** potential duplicate group(s) across {len(tracks)} tracks. Check tracks to **remove**.")
+caption = f"Found **{len(duplicates)}** potential duplicate group(s) across {len(tracks)} tracks. Check tracks to **remove**."
+if scanned_rel:
+    caption += f"  •  Last scanned {scanned_rel}"
+st.caption(caption)
 
 to_delete = []
 for i, group in enumerate(duplicates, 1):
@@ -95,7 +162,7 @@ with col1:
         st.button("Select tracks above to remove", disabled=True, width="stretch")
 with col2:
     if st.button("Mark as Reviewed", width="stretch"):
-        st.session_state.dedup_scanned[pl["id"]] = "reviewed"
+        update_scan_status(SCAN_TYPE, pl["id"], "reviewed")
         st.session_state.dedup_active_pl = None
         st.session_state.dedup_confirming = False
         queue_toast(f"Marked '{pl['name']}' as reviewed", icon="✅")
@@ -122,10 +189,19 @@ if st.session_state.dedup_confirming and to_delete:
 
                     task.write("Refreshing playlist...")
                     refreshed, _ = fetch_any_tracks(sp, pl)
+                    refreshed_dups = find_duplicate_groups(refreshed)
                     st.session_state.dedup_tracks = refreshed
-                    st.session_state.dedup_dups = find_duplicate_groups(refreshed)
+                    st.session_state.dedup_dups = refreshed_dups
 
-                st.session_state.dedup_scanned[pl["id"]] = f"removed {len(to_delete)}"
+                save_scan_result(
+                    SCAN_TYPE,
+                    pl["id"],
+                    status=f"removed {len(to_delete)}",
+                    track_count=len(refreshed),
+                    results={"tracks": refreshed, "duplicates": refreshed_dups},
+                )
+                saved = get_cached_scan(SCAN_TYPE, pl["id"])
+                st.session_state.dedup_scanned_at = (saved or {}).get("scanned_at")
                 st.session_state.dedup_confirming = False
                 queue_toast(f"Removed {len(to_delete)} track(s) from '{pl['name']}'", icon="✅")
                 st.rerun()

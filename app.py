@@ -17,6 +17,12 @@ from core.auth import (
     get_rate_limit_reset,
     get_spotify_client,
 )
+from core.playlist_grid import render_playlist_grid
+from core.scan_cache import (
+    format_relative_time,
+    get_cached_overview,
+    save_cached_overview,
+)
 from core.tracks import fetch_editable_playlists, get_playlist_count
 
 ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
@@ -80,9 +86,11 @@ TOOL_GROUPS = {
 def load_library_overview(sp):
     playlists = fetch_editable_playlists(sp)
     liked_total = sp.current_user_saved_tracks(limit=1).get("total", 0)
+    save_cached_overview(playlists, liked_total)
     return {
         "playlists": playlists,
         "liked_total": liked_total,
+        "scanned_at": time.time(),
     }
 
 
@@ -91,12 +99,16 @@ def home_page():
     user = get_current_user(sp)
 
     if "library_overview" not in st.session_state:
-        with loading_task("Loading your Spotify library...", done_label="Library loaded") as task:
-            task.write("Fetching playlists and Liked Songs count...")
-            overview = load_library_overview(sp)
-            st.session_state.library_overview = overview
-            st.session_state.playlists = overview["playlists"]
-
+        cached = get_cached_overview()
+        if cached:
+            st.session_state.library_overview = cached
+            st.session_state.playlists = cached["playlists"]
+        else:
+            with loading_task("Loading your Spotify library...", done_label="Library loaded") as task:
+                task.write("Fetching playlists and Liked Songs count...")
+                overview = load_library_overview(sp)
+                st.session_state.library_overview = overview
+                st.session_state.playlists = overview["playlists"]
 
     overview = st.session_state.library_overview
     playlists = st.session_state.playlists
@@ -105,6 +117,9 @@ def home_page():
     header_cols = st.columns([4, 1], vertical_alignment="center")
     with header_cols[0]:
         st.title("🏡 Library Overview")
+        last_synced = format_relative_time(overview.get("scanned_at"))
+        if last_synced:
+            st.caption(f"Cached library overview · last refreshed {last_synced}")
     with header_cols[1]:
         if st.button("↻ Refresh", width="stretch"):
             with loading_task("Refreshing your Spotify library...", done_label="Library refreshed") as task:
@@ -128,49 +143,13 @@ def home_page():
     m4.metric("Tracks in Playlists", f"{total_pl_tracks:,}")
 
     # --- Collapsible Playlist Cards ---
-    COLS_PER_ROW = 2  # Change to 3 for a tighter grid
     with st.expander(f"View all {len(playlists)} editable playlists", expanded=False):
-        st.caption("🌐 Public  •  🔒 Private  •  🤝 Collaborative")
-        for i in range(0, len(playlists), COLS_PER_ROW):
-            cols = st.columns(COLS_PER_ROW)
-            for col, p in zip(cols, playlists[i:i + COLS_PER_ROW]):
-                if p.get("collaborative"):
-                    vis_emoji = "🤝"
-                elif p.get("public"):
-                    vis_emoji = "🌐"
-                else:
-                    vis_emoji = "🔒"
-
-                pl_images = p.get("images") or []
-                thumb_url = pl_images[-1]["url"] if pl_images else None
-                pl_url = (p.get("external_urls") or {}).get("spotify")
-                count = get_playlist_count(p)
-                pl_name = html.escape(p["name"])
-
-                thumb_html = (
-                    f'<img src="{thumb_url}" style="width:44px; height:44px; object-fit:cover; border-radius:4px; flex-shrink:0; display:block;" />'
-                    if thumb_url
-                    else '<div style="width:44px; height:44px; border-radius:4px; background:rgba(255,255,255,0.08); display:flex; align-items:center; justify-content:center; font-size:1.1rem; flex-shrink:0;">🎵</div>'
-                )
-                title_html = (
-                    f'<a href="{pl_url}" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none; font-weight:600;">{pl_name}</a>'
-                    if pl_url
-                    else f'<span style="font-weight:600;">{pl_name}</span>'
-                )
-
-                with col:
-                    with st.container(border=True):
-                        st.html(
-                            f"""
-                            <div style="display:flex; align-items:center; gap:12px;">
-                                {thumb_html}
-                                <div style="min-width:0;">
-                                    <div style="line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{title_html}</div>
-                                    <div style="font-size:0.82rem; opacity:0.65; margin-top:2px;">{vis_emoji} {count} tracks</div>
-                                </div>
-                            </div>
-                            """
-                        )
+        render_playlist_grid(
+            playlists,
+            key="overview",
+            action_label=None,
+            include_liked=False,
+        )
 
     st.divider()
 

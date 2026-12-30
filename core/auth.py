@@ -217,11 +217,14 @@ def get_current_user(sp):
 
 
 def clear_credentials() -> None:
+    from core.scan_cache import clear_scan_cache_file
+
     if CACHE_PATH.exists():
         CACHE_PATH.unlink()
     if ENV_PATH.exists():
         ENV_PATH.unlink()
     clear_rate_limit()
+    clear_scan_cache_file()
 
     for key in ("SPOTIPY_CLIENT_ID", "SPOTIPY_CLIENT_SECRET", "SPOTIPY_REDIRECT_URI"):
         os.environ.pop(key, None)
