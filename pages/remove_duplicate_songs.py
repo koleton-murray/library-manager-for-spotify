@@ -98,7 +98,7 @@ with col2:
         st.session_state.dedup_scanned[pl["id"]] = "reviewed"
         st.session_state.dedup_active_pl = None
         st.session_state.dedup_confirming = False
-        queue_toast(f"Marked '{pl['name']}' as reviewed", icon="✓")
+        queue_toast(f"Marked '{pl['name']}' as reviewed", icon="✅")
         st.rerun()
 
 if st.session_state.dedup_confirming and to_delete:

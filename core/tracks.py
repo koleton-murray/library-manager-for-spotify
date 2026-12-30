@@ -3,7 +3,7 @@ from collections import defaultdict
 
 LIKED_SONGS_PL = {
     "id": "__liked_songs__",
-    "name": "❤️ Liked Songs",
+    "name": "Liked Songs",
     "is_liked": True,
 }
 
