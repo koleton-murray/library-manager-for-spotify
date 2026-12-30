@@ -1,6 +1,7 @@
 from datetime import datetime
 import streamlit as st
 from core.auth import get_spotify_client, get_current_user
+from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import fetch_editable_playlists, fetch_liked_tracks, get_playlist_count
 
 sp = get_spotify_client()
@@ -15,7 +16,8 @@ st.title("🔄 Sync Liked Songs")
 st.caption("Mirror your Liked Songs to a shareable playlist so friends can listen and follow along.")
 
 if "playlists" not in st.session_state:
-    with st.spinner("Loading your playlists..."):
+    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
+        task.write("Fetching editable playlists from Spotify...")
         st.session_state.playlists = fetch_editable_playlists(sp)
 if "sync_confirming" not in st.session_state:
     st.session_state.sync_confirming = False
@@ -115,41 +117,49 @@ if st.session_state.sync_confirming:
 
         c1, c2 = st.columns(2)
         if c1.button("✓ Yes, Sync Now", type="primary", width="stretch"):
-            with st.spinner("Fetching your Liked Songs..."):
+            dest_name = target_pl["name"] if target_pl else new_pl_name
+            with loading_task(
+                f"Syncing Liked Songs to '{dest_name}'...",
+                done_label=f"Synced to '{dest_name}'!",
+                expanded=True,
+            ) as task:
+                task.write("Fetching your Liked Songs...")
                 liked = fetch_liked_tracks(sp)
                 uris = [t["uri"] for t in liked]
 
-            if not target_pl:
-                with st.spinner(f"Creating '{new_pl_name}'..."):
+                if not target_pl:
+                    task.write(f"Creating playlist '{new_pl_name}'...")
                     target_pl = sp.user_playlist_create(
                         user["id"],
                         name=new_pl_name,
                         public=make_public,
                         description=new_description,
                     )
-                st.session_state.playlists = fetch_editable_playlists(sp)
-                progress = st.progress(0, text="Uploading tracks...")
-                for i in range(0, len(uris), 100):
-                    sp.playlist_add_items(target_pl["id"], uris[i:i + 100])
-                    progress.progress(
-                        min(1.0, (i + 100) / max(1, len(uris))),
-                        text=f"Uploaded {min(i + 100, len(uris))}/{len(uris)} songs...",
+                    st.session_state.playlists = fetch_editable_playlists(sp)
+                    task.write(f"Uploading {len(uris):,} tracks...")
+                    run_in_batches(
+                        uris,
+                        batch_size=100,
+                        action=lambda chunk: sp.playlist_add_items(target_pl["id"], chunk),
+                        label="Uploading tracks",
                     )
-                progress.empty()
-            else:
-                progress = st.progress(0, text="Updating playlist...")
-                sp.playlist_replace_items(target_pl["id"], uris[:100])
-                for i in range(100, len(uris), 100):
-                    sp.playlist_add_items(target_pl["id"], uris[i:i + 100])
-                    progress.progress(
-                        min(1.0, (i + 100) / max(1, len(uris))),
-                        text=f"Uploaded {min(i + 100, len(uris))}/{len(uris)} songs...",
-                    )
-                sp.playlist_change_details(target_pl["id"], description=new_description)
-                progress.empty()
+                else:
+                    task.write(f"Replacing tracks in '{target_pl['name']}'...")
+                    sp.playlist_replace_items(target_pl["id"], uris[:100])
+                    if len(uris) > 100:
+                        run_in_batches(
+                            uris[100:],
+                            batch_size=100,
+                            action=lambda chunk: sp.playlist_add_items(target_pl["id"], chunk),
+                            label="Uploading remaining tracks",
+                        )
+                    task.write("Updating playlist description...")
+                    sp.playlist_change_details(target_pl["id"], description=new_description)
 
             st.session_state.sync_confirming = False
-            st.success(f"Done! Synced **{len(uris)}** Liked Songs to **{target_pl['name']}**.")
+            queue_toast(f"Synced {len(uris):,} Liked Songs to '{target_pl['name']}'", icon="✅")
+            st.rerun()
+
         if c2.button("Cancel", width="stretch"):
             st.session_state.sync_confirming = False
             st.rerun()

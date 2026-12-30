@@ -1,5 +1,6 @@
 import streamlit as st
 from core.auth import get_spotify_client
+from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import (
     fetch_editable_playlists,
     fetch_liked_tracks,
@@ -22,13 +23,16 @@ st.caption(
 )
 
 if "playlists" not in st.session_state:
-    with st.spinner("Loading your playlists..."):
+    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
+        task.write("Fetching editable playlists from Spotify...")
         st.session_state.playlists = fetch_editable_playlists(sp)
+
 
 def fetch_tracks(pl):
     if pl.get("is_liked"):
         return fetch_liked_tracks(sp), 0
     return fetch_playlist_tracks(sp, pl["id"])
+
 
 pl_options = {"❤️ Liked Songs": LIKED_SONGS_PL}
 for pl in st.session_state.playlists:
@@ -55,9 +59,16 @@ if dep_pl["id"] == keep_pl["id"]:
     st.stop()
 
 if st.button(f"Compare '{dep_pl['name']}' against '{keep_pl['name']}'", type="primary", width="stretch"):
-    with st.spinner("Scanning both playlists..."):
+    with loading_task(
+        f"Comparing '{dep_pl['name']}' and '{keep_pl['name']}'...",
+        done_label="Comparison complete",
+        expanded=True,
+    ) as task:
+        task.write(f"Fetching tracks from '{dep_pl['name']}'...")
         dep_tracks, dep_local = fetch_tracks(dep_pl)
+        task.write(f"Fetching tracks from '{keep_pl['name']}'...")
         keep_tracks, _ = fetch_tracks(keep_pl)
+        task.write(f"Comparing {len(dep_tracks):,} tracks against {len(keep_tracks):,} tracks...")
 
         keep_uris = {t["uri"] for t in keep_tracks}
         keep_isrcs = {t["isrc"] for t in keep_tracks if t["isrc"]}
@@ -137,18 +148,35 @@ if st.session_state.cons_confirming and to_delete:
         c1, c2 = st.columns(2)
         with c1:
             if st.button("✓ Yes, Remove Shared Songs", type="primary", width="stretch"):
-                with st.spinner("Removing tracks..."):
+                with loading_task(
+                    f"Removing {len(to_delete)} shared track(s)...",
+                    done_label="Shared tracks removed!",
+                    expanded=True,
+                ):
                     if res["dep_pl"].get("is_liked"):
                         ids = list(dict.fromkeys(t["id"] for t in to_delete if t["id"]))
-                        for i in range(0, len(ids), 50):
-                            sp.current_user_saved_tracks_delete(tracks=ids[i:i + 50])
+                        run_in_batches(
+                            ids,
+                            batch_size=50,
+                            action=lambda chunk: sp.current_user_saved_tracks_delete(tracks=chunk),
+                            label="Removing from Liked Songs",
+                        )
                     else:
                         uris = list(dict.fromkeys(t["uri"] for t in to_delete))
-                        for i in range(0, len(uris), 100):
-                            sp.playlist_remove_all_occurrences_of_items(res["dep_pl"]["id"], uris[i:i + 100])
-                st.success(f"Done! Removed {len(to_delete)} track(s). {remaining_after} unique track(s) left in '{res['dep_pl']['name']}'.")
+                        run_in_batches(
+                            uris,
+                            batch_size=100,
+                            action=lambda chunk: sp.playlist_remove_all_occurrences_of_items(res["dep_pl"]["id"], chunk),
+                            label=f"Removing from '{res['dep_pl']['name']}'",
+                        )
+
                 st.session_state.cons_results = None
                 st.session_state.cons_confirming = False
+                queue_toast(
+                    f"Removed {len(to_delete)} track(s) from '{res['dep_pl']['name']}' ({remaining_after} left)",
+                    icon="✅",
+                )
+                st.rerun()
         with c2:
             if st.button("Cancel", width="stretch"):
                 st.session_state.cons_confirming = False

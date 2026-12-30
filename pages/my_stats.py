@@ -4,6 +4,7 @@ import html
 import pandas as pd
 import streamlit as st
 from core.auth import get_spotify_client, get_current_user
+from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import fetch_editable_playlists, format_duration
 
 st.html("""
@@ -31,6 +32,7 @@ TIME_RANGES = {
     "1 Year": "long_term",
 }
 
+
 def fetch_top_items(fetch_fn, limit, time_range):
     """Fetch up to 99 items using Spotify's max offset (49) when limit > 50."""
     first_batch = fetch_fn(limit=min(limit, 50), offset=0, time_range=time_range).get("items", [])
@@ -46,10 +48,12 @@ def fetch_top_items(fetch_fn, limit, time_range):
             seen.add(item.get("id"))
     return combined[:limit]
 
+
 def format_total_runtime(total_ms):
     total_mins = total_ms // 60000
     hours, mins = divmod(total_mins, 60)
     return f"{hours}h {mins}m" if hours else f"{mins}m"
+
 
 # --- Top Controls ---
 c1, c2, c3 = st.columns([1.6, 1.4, 2.2])
@@ -68,8 +72,13 @@ time_range = TIME_RANGES[range_label]
 cache_key = f"top_data_{time_range}"
 
 if cache_key not in st.session_state:
-    with st.spinner(f"Loading your {range_label.lower()} stats..."):
+    with loading_task(
+        f"Loading your {range_label.lower()} stats...",
+        done_label=f"Loaded {range_label.lower()} stats",
+    ) as task:
+        task.write("Fetching top tracks from Spotify...")
         all_tracks = fetch_top_items(sp.current_user_top_tracks, 99, time_range)
+        task.write("Fetching top artists from Spotify...")
         all_artists = fetch_top_items(sp.current_user_top_artists, 99, time_range)
         st.session_state[cache_key] = (all_tracks, all_artists)
 
@@ -193,7 +202,12 @@ if view_mode == "Tracks":
         pl_name = st.text_input("Playlist name", value=default_pl_name).strip()
         make_public = st.checkbox("Make playlist public", value=False)
         if st.button(f"Create '{pl_name}' ({len(top_tracks)} songs)", type="primary", disabled=not pl_name, width="stretch"):
-            with st.spinner("Creating playlist..."):
+            with loading_task(
+                f"Creating '{pl_name}'...",
+                done_label=f"Created '{pl_name}'!",
+                expanded=True,
+            ) as task:
+                task.write("Creating playlist on Spotify...")
                 created = sp.user_playlist_create(
                     user["id"],
                     name=pl_name,
@@ -201,11 +215,18 @@ if view_mode == "Tracks":
                     description=f"My top {len(top_tracks)} Spotify tracks ({range_label}) — saved {today}.",
                 )
                 uris = [t["uri"] for t in top_tracks if t.get("uri")]
-                for i in range(0, len(uris), 100):
-                    sp.playlist_add_items(created["id"], uris[i:i + 100])
+                run_in_batches(
+                    uris,
+                    batch_size=100,
+                    action=lambda chunk: sp.playlist_add_items(created["id"], chunk),
+                    label=f"Adding tracks to '{pl_name}'",
+                )
+                task.write("Refreshing your playlist library...")
                 st.session_state.playlists = fetch_editable_playlists(sp)
                 st.session_state.pop("library_overview", None)
-            st.success(f"Saved **{pl_name}** to your library!")
+
+            queue_toast(f"Saved '{pl_name}' ({len(uris)} songs) to your library!", icon="✅")
+            st.rerun()
 
 # ==============================================================================
 # ARTISTS VIEW

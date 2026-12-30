@@ -1,4 +1,5 @@
 import base64
+from core.loading import flush_toasts, loading_task, queue_toast
 from datetime import datetime
 import html
 import io
@@ -90,10 +91,12 @@ def home_page():
     user = get_current_user(sp)
 
     if "library_overview" not in st.session_state:
-        with st.spinner("Loading your Spotify library..."):
+        with loading_task("Loading your Spotify library...", done_label="Library loaded") as task:
+            task.write("Fetching playlists and Liked Songs count...")
             overview = load_library_overview(sp)
             st.session_state.library_overview = overview
             st.session_state.playlists = overview["playlists"]
+
 
     overview = st.session_state.library_overview
     playlists = st.session_state.playlists
@@ -104,11 +107,14 @@ def home_page():
         st.title("🏡 Library Overview")
     with header_cols[1]:
         if st.button("↻ Refresh", width="stretch"):
-            with st.spinner("Refreshing..."):
+            with loading_task("Refreshing your Spotify library...", done_label="Library refreshed") as task:
+                task.write("Fetching latest playlists and track counts...")
                 overview = load_library_overview(sp)
                 st.session_state.library_overview = overview
                 st.session_state.playlists = overview["playlists"]
+            queue_toast("Library refreshed!", icon="✅")
             st.rerun()
+
 
     # --- Library Stats ---
     public_count = sum(1 for p in playlists if p.get("public"))
@@ -206,13 +212,15 @@ def render_rate_limit_banner():
                 f"**Demo Mode** — Spotify API rate limit reached ({reason}). "
                 f"Resets in **{hrs:02d}h {mins:02d}m {secs:02d}s** (around **{reset_clock}**)."
             )
+            
         elif reset_at and remaining <= 0:
-            st.info("**Rate limit window should be clear.** Click **Retry Live** to reconnect.")
+            st.info("**Rate limit window should be clear.** Click **Retry Connection** to reconnect.")
+
         else:
             st.warning(f"**Demo Mode** — Running on dummy data ({reason}).")
 
     with col_btn:
-        if st.button("Retry Live", width="stretch"):
+        if st.button("Retry Connection", width="stretch"):
             clear_rate_limit()
             for key in ["demo_mode", "demo_reason", "current_user", "library_overview", "playlists"]:
                 st.session_state.pop(key, None)
@@ -384,9 +392,12 @@ with st.sidebar:
         st.caption("This will remove your saved `.env` keys and `.cache` token so you can re-enter them.")
         if st.button("Confirm & Reset", type="primary", width="stretch"):
             clear_credentials()
+            queue_toast("Credentials cleared.", icon="🔑")
             st.rerun()
+
 
 if st.session_state.get("demo_mode"):
     render_rate_limit_banner()
 
+flush_toasts()
 pg.run()

@@ -3,6 +3,7 @@ import io
 import json
 import streamlit as st
 from core.auth import get_spotify_client, get_current_user
+from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import fetch_editable_playlists, fetch_playlist_tracks, get_playlist_count
 
 sp = get_spotify_client()
@@ -12,7 +13,8 @@ st.title("⬇️ Import Playlists")
 st.caption("Restore a playlist from a CSV/JSON backup or paste a list of songs to match and import.")
 
 if "playlists" not in st.session_state:
-    with st.spinner("Loading your playlists..."):
+    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
+        task.write("Fetching editable playlists from Spotify...")
         st.session_state.playlists = fetch_editable_playlists(sp)
 if "import_matched" not in st.session_state:
     st.session_state.import_matched = None
@@ -26,6 +28,7 @@ source_mode = st.radio(
     ["Upload CSV / JSON backup", "Paste song list"],
     horizontal=True,
 )
+
 
 def search_track(query):
     res = sp.search(q=query, type="track", limit=1)
@@ -41,33 +44,42 @@ def search_track(query):
         "album": t["album"]["name"] if t.get("album") else "Unknown",
     }
 
+
 if source_mode == "Upload CSV / JSON backup":
     uploaded = st.file_uploader("Upload a .csv or .json file", type=["csv", "json"])
     if uploaded and st.button("Load Backup File", type="primary", use_container_width=True):
-        raw = uploaded.getvalue().decode("utf-8-sig")
-        rows = json.loads(raw) if uploaded.name.endswith(".json") else list(csv.DictReader(io.StringIO(raw)))
+        with loading_task(
+            f"Reading '{uploaded.name}'...",
+            done_label="Backup file processed",
+            expanded=True,
+        ) as task:
+            raw = uploaded.getvalue().decode("utf-8-sig")
+            rows = json.loads(raw) if uploaded.name.endswith(".json") else list(csv.DictReader(io.StringIO(raw)))
+            task.write(f"Found {len(rows):,} row(s). Matching tracks...")
 
-        matched = []
-        not_found = []
-        progress = st.progress(0, text="Reading tracks...")
-        for idx, row in enumerate(rows):
-            progress.progress((idx + 1) / max(1, len(rows)), text=f"Processing {idx + 1}/{len(rows)}...")
-            uri = (row.get("uri") or "").strip()
-            if uri.startswith("spotify:track:"):
-                matched.append({
-                    "uri": uri,
-                    "name": row.get("name") or uri,
-                    "artist": row.get("artist") or "",
-                    "album": row.get("album") or "",
-                })
-            else:
-                q = f"{row.get('name', '')} {row.get('artist', '')}".strip()
-                hit = search_track(q) if q else None
-                if hit:
-                    matched.append(hit)
-                elif q:
-                    not_found.append(q)
-        progress.empty()
+            matched = []
+            not_found = []
+
+            def _process_row(chunk):
+                row = chunk[0]
+                uri = (row.get("uri") or "").strip()
+                if uri.startswith("spotify:track:"):
+                    matched.append({
+                        "uri": uri,
+                        "name": row.get("name") or uri,
+                        "artist": row.get("artist") or "",
+                        "album": row.get("album") or "",
+                    })
+                else:
+                    q = f"{row.get('name', '')} {row.get('artist', '')}".strip()
+                    hit = search_track(q) if q else None
+                    if hit:
+                        matched.append(hit)
+                    elif q:
+                        not_found.append(q)
+
+            run_in_batches(rows, batch_size=1, action=_process_row, label="Processing tracks")
+
         st.session_state.import_matched = matched
         st.session_state.import_not_found = not_found
         st.session_state.import_confirming = False
@@ -79,17 +91,24 @@ else:
     )
     if st.button("Match Songs on Spotify", type="primary", disabled=not pasted.strip(), use_container_width=True):
         lines = [ln.strip() for ln in pasted.splitlines() if ln.strip()]
-        matched = []
-        not_found = []
-        progress = st.progress(0, text="Searching Spotify...")
-        for idx, line in enumerate(lines):
-            progress.progress((idx + 1) / len(lines), text=f"Matching {idx + 1}/{len(lines)}...")
-            hit = search_track(line)
-            if hit:
-                matched.append(hit)
-            else:
-                not_found.append(line)
-        progress.empty()
+        with loading_task(
+            f"Searching Spotify for {len(lines)} song(s)...",
+            done_label="Search complete",
+            expanded=True,
+        ):
+            matched = []
+            not_found = []
+
+            def _match_line(chunk):
+                line = chunk[0]
+                hit = search_track(line)
+                if hit:
+                    matched.append(hit)
+                else:
+                    not_found.append(line)
+
+            run_in_batches(lines, batch_size=1, action=_match_line, label="Matching songs")
+
         st.session_state.import_matched = matched
         st.session_state.import_not_found = not_found
         st.session_state.import_confirming = False
@@ -154,31 +173,43 @@ if st.session_state.import_confirming and selected:
         st.warning(f"Confirm importing **{len(selected)} track(s)** into {dest_desc}?")
         c1, c2 = st.columns(2)
         if c1.button("✓ Yes, Import Now", type="primary", use_container_width=True):
+            dest_name = target_pl["name"] if target_pl else new_name
             uris = list(dict.fromkeys(t["uri"] for t in selected))
-            if not target_pl:
-                target_pl = sp.user_playlist_create(user["id"], name=new_name, public=make_public)
-                st.session_state.playlists = fetch_editable_playlists(sp)
-                st.session_state.pop("library_overview", None)
-                uris_to_add = uris
-            else:
-                existing, _ = fetch_playlist_tracks(sp, target_pl["id"])
-                existing_uris = {t["uri"] for t in existing}
-                uris_to_add = [u for u in uris if u not in existing_uris]
 
-            if uris_to_add:
-                progress = st.progress(0, text="Adding tracks...")
-                for i in range(0, len(uris_to_add), 100):
-                    sp.playlist_add_items(target_pl["id"], uris_to_add[i:i + 100])
-                    progress.progress(min(1.0, (i + 100) / len(uris_to_add)))
-                progress.empty()
+            with loading_task(
+                f"Importing tracks into '{dest_name}'...",
+                done_label="Import complete!",
+                expanded=True,
+            ) as task:
+                if not target_pl:
+                    task.write(f"Creating playlist '{new_name}'...")
+                    target_pl = sp.user_playlist_create(user["id"], name=new_name, public=make_public)
+                    st.session_state.playlists = fetch_editable_playlists(sp)
+                    st.session_state.pop("library_overview", None)
+                    uris_to_add = uris
+                else:
+                    task.write(f"Checking existing tracks in '{target_pl['name']}'...")
+                    existing, _ = fetch_playlist_tracks(sp, target_pl["id"])
+                    existing_uris = {t["uri"] for t in existing}
+                    uris_to_add = [u for u in uris if u not in existing_uris]
+
+                if uris_to_add:
+                    run_in_batches(
+                        uris_to_add,
+                        batch_size=100,
+                        action=lambda chunk: sp.playlist_add_items(target_pl["id"], chunk),
+                        label=f"Adding tracks to '{target_pl['name']}'",
+                    )
 
             skipped = len(uris) - len(uris_to_add)
-            msg = f"Done! Added **{len(uris_to_add)}** track(s) to **{target_pl['name']}**."
+            msg = f"Added {len(uris_to_add)} track(s) to '{target_pl['name']}'"
             if skipped:
-                msg += f" ({skipped} duplicate(s) skipped.)"
-            st.success(msg)
+                msg += f" ({skipped} duplicate(s) skipped)"
             st.session_state.import_matched = None
             st.session_state.import_confirming = False
+            queue_toast(msg, icon="✅")
+            st.rerun()
+
         if c2.button("Cancel", use_container_width=True):
             st.session_state.import_confirming = False
             st.rerun()

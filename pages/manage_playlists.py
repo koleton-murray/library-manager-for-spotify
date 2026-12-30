@@ -1,5 +1,6 @@
 import streamlit as st
 from core.auth import get_spotify_client, get_current_user
+from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import fetch_editable_playlists, get_playlist_count
 
 sp = get_spotify_client()
@@ -9,7 +10,8 @@ st.title("✏️ Manage Playlists")
 st.caption("Edit playlist names and descriptions, bulk-toggle visibility, or clean up empty and unwanted playlists.")
 
 if "playlists" not in st.session_state:
-    with st.spinner("Loading your playlists..."):
+    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
+        task.write("Fetching editable playlists from Spotify...")
         st.session_state.playlists = fetch_editable_playlists(sp)
 
 # Only playlists you own can have their metadata/visibility modified
@@ -59,14 +61,22 @@ with tab_edit:
             if not new_name.strip():
                 st.error("Playlist name cannot be empty.")
             else:
-                with st.spinner("Saving changes..."):
-                    kwargs = {"name": new_name.strip(), "description": new_desc.strip()}
+                clean_name = new_name.strip()
+                with loading_task(
+                    f"Saving changes to '{clean_name}'...",
+                    done_label="Changes saved!",
+                    expanded=True,
+                ) as task:
+                    task.write("Updating playlist details on Spotify...")
+                    kwargs = {"name": clean_name, "description": new_desc.strip()}
                     if not pl.get("collaborative"):
                         kwargs["public"] = is_public
                     sp.playlist_change_details(pl["id"], **kwargs)
+                    task.write("Refreshing your playlist library...")
                     st.session_state.playlists = fetch_editable_playlists(sp)
                     st.session_state.pop("library_overview", None)
-                st.success(f"Updated **{new_name.strip()}**!")
+
+                queue_toast(f"Updated '{clean_name}'!", icon="✅")
                 st.rerun()
 
 # --- Tab 2: Bulk Visibility Toggle ---
@@ -88,12 +98,22 @@ with tab_bulk:
     st.divider()
     if changes:
         if st.button(f"Apply {len(changes)} Visibility Change(s)", type="primary", use_container_width=True):
-            with st.spinner("Updating playlists..."):
-                for p, make_public in changes:
-                    sp.playlist_change_details(p["id"], public=make_public)
+            with loading_task(
+                f"Updating visibility on {len(changes)} playlist(s)...",
+                done_label="Visibility updated!",
+                expanded=True,
+            ) as task:
+                run_in_batches(
+                    changes,
+                    batch_size=1,
+                    action=lambda chunk: sp.playlist_change_details(chunk[0][0]["id"], public=chunk[0][1]),
+                    label="Updating visibility",
+                )
+                task.write("Refreshing your playlist library...")
                 st.session_state.playlists = fetch_editable_playlists(sp)
                 st.session_state.pop("library_overview", None)
-            st.success(f"Updated visibility on {len(changes)} playlist(s)!")
+
+            queue_toast(f"Updated visibility on {len(changes)} playlist(s)!", icon="✅")
             st.rerun()
     else:
         st.button("Toggle switches above to make changes", disabled=True, use_container_width=True)
@@ -131,13 +151,23 @@ with tab_cleanup:
                     st.markdown(f"- **{p['name']}** ({get_playlist_count(p)} tracks)")
                 c1, c2 = st.columns(2)
                 if c1.button("✓ Yes, Delete Them", type="primary", use_container_width=True):
-                    with st.spinner("Removing playlists..."):
-                        for p in to_delete:
-                            sp.current_user_unfollow_playlist(p["id"])
+                    with loading_task(
+                        f"Deleting {len(to_delete)} playlist(s)...",
+                        done_label="Playlists deleted!",
+                        expanded=True,
+                    ) as task:
+                        run_in_batches(
+                            to_delete,
+                            batch_size=1,
+                            action=lambda chunk: sp.current_user_unfollow_playlist(chunk[0]["id"]),
+                            label="Removing playlists",
+                        )
+                        task.write("Refreshing your playlist library...")
                         st.session_state.playlists = fetch_editable_playlists(sp)
                         st.session_state.pop("library_overview", None)
                         st.session_state.cleanup_confirming = False
-                    st.success(f"Deleted {len(to_delete)} playlist(s).")
+
+                    queue_toast(f"Deleted {len(to_delete)} playlist(s).", icon="✅")
                     st.rerun()
                 if c2.button("Cancel", use_container_width=True):
                     st.session_state.cleanup_confirming = False

@@ -1,5 +1,6 @@
 import streamlit as st
 from core.auth import get_spotify_client
+from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import (
     fetch_editable_playlists,
     fetch_liked_tracks,
@@ -22,7 +23,8 @@ st.caption(
 )
 
 if "playlists" not in st.session_state:
-    with st.spinner("Loading your playlists..."):
+    with loading_task("Loading your playlists...", done_label="Playlists loaded") as task:
+        task.write("Fetching editable playlists from Spotify...")
         st.session_state.playlists = fetch_editable_playlists(sp)
 
 playlists = st.session_state.playlists
@@ -56,13 +58,21 @@ if src_pl["id"] == dest_pl["id"]:
     st.stop()
 
 if st.button(f"Scan '{src_pl['name']}' → '{dest_pl['name']}'", type="primary", width="stretch"):
-    with st.spinner("Comparing tracks..."):
+    with loading_task(
+        f"Comparing '{src_pl['name']}' and '{dest_pl['name']}'...",
+        done_label="Comparison complete",
+        expanded=True,
+    ) as task:
+        task.write(f"Fetching tracks from '{src_pl['name']}'...")
         if src_pl.get("is_liked"):
             src_tracks, src_local = fetch_liked_tracks(sp), 0
         else:
             src_tracks, src_local = fetch_playlist_tracks(sp, src_pl["id"])
+
+        task.write(f"Fetching tracks from '{dest_pl['name']}'...")
         dest_tracks, _ = fetch_playlist_tracks(sp, dest_pl["id"])
 
+        task.write(f"Comparing {len(src_tracks):,} tracks against {len(dest_tracks):,} tracks...")
         dest_uris = {t["uri"] for t in dest_tracks}
         dest_isrcs = {t["isrc"] for t in dest_tracks if t["isrc"]}
         dest_norms = {t["norm_key"]: t["name"] for t in dest_tracks}
@@ -153,17 +163,23 @@ if st.session_state.copy_confirming and tracks_to_copy:
         c1, c2 = st.columns(2)
         if c1.button("✓ Yes, Copy Tracks", type="primary", width="stretch"):
             uris = [t["uri"] for t in tracks_to_copy]
-            progress = st.progress(0, text="Copying tracks...")
-            for i in range(0, len(uris), 100):
-                sp.playlist_add_items(res["dest_pl"]["id"], uris[i:i + 100])
-                progress.progress(
-                    min(1.0, (i + 100) / len(uris)),
-                    text=f"Copied {min(i + 100, len(uris))}/{len(uris)} tracks...",
+            with loading_task(
+                f"Copying {len(uris)} track(s) to '{res['dest_pl']['name']}'...",
+                done_label="Tracks copied!",
+                expanded=True,
+            ):
+                run_in_batches(
+                    uris,
+                    batch_size=100,
+                    action=lambda chunk: sp.playlist_add_items(res["dest_pl"]["id"], chunk),
+                    label=f"Adding tracks to '{res['dest_pl']['name']}'",
                 )
-            progress.empty()
-            st.success(f"Done! Added **{len(uris)}** track(s) to **{res['dest_pl']['name']}**.")
+
             st.session_state.copy_results = None
             st.session_state.copy_confirming = False
+            queue_toast(f"Added {len(uris)} track(s) to '{res['dest_pl']['name']}'", icon="✅")
+            st.rerun()
+
         if c2.button("Cancel", width="stretch"):
             st.session_state.copy_confirming = False
             st.rerun()
