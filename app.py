@@ -1,6 +1,8 @@
 import html
 import base64
 import streamlit as st
+import streamlit.components.v1 as components
+import io
 from pathlib import Path
 from PIL import Image
 from core.auth import get_spotify_client, get_current_user, clear_credentials
@@ -16,11 +18,17 @@ st.set_page_config(
 )
 
 @st.cache_data
-def get_icon_data_uri(path: Path) -> str:
-    encoded = base64.b64encode(path.read_bytes()).decode("utf-8")
+def get_icon_data_uri(path: Path, size: int) -> str:
+    img = Image.open(path).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    encoded = base64.b64encode(buf.getvalue()).decode("utf-8")
     return f"data:image/png;base64,{encoded}"
 
-st.logo(get_icon_data_uri(ICON_PATH), size="large")
+SIDEBAR_ICON_URI = get_icon_data_uri(ICON_PATH, 112)
+SMALL_ICON_URI = get_icon_data_uri(ICON_PATH, 44)
+
+st.logo(SIDEBAR_ICON_URI, icon_image=SMALL_ICON_URI, size="large")
 
 top_page = st.Page("pages/my_stats.py", title="My Stats", icon="📊")
 
@@ -167,7 +175,7 @@ def home_page():
 
 pg = st.navigation({
     "": [
-        st.Page(home_page, title="Spotify Library Manager", icon="🎵", default=True),
+        st.Page(home_page, title="Library Overview", icon="🏠", default=True),
     ],
     "Insights": [top_page],
     "Between Playlists": [sync_page, copy_page, shared_page],
@@ -184,13 +192,15 @@ nav_imgs = nav_user.get("images") or []
 nav_avatar = (
     f'<img src="{nav_imgs[0]["url"]}" style="width:28px; height:28px; border-radius:50%; object-fit:cover; display:block;" />'
     if nav_imgs
-    else '<span style="font-size:1.1rem;">🎵</span>'
+    else ""
 )
 nav_user_html = (
     f'<a href="{nav_url}" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none;">{nav_name}</a>'
     if nav_url
     else nav_name
 )
+
+bg_color = st.get_option("theme.backgroundColor") or "#0e1117"
 
 st.html(
     f"""
@@ -200,31 +210,59 @@ st.html(
             display: none;
         }}
 
-        /* Make the top-left sidebar logo larger */
+        /* Sidebar logo + title side by side */
         [data-testid="stSidebarHeader"] {{
             height: auto !important;
             padding-top: 1.25rem;
             padding-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }}
+        [data-testid="stSidebarHeader"] > :first-child {{
+            order: 1;
         }}
         [data-testid="stSidebarHeader"] img {{
-            height: 4.5rem !important;
+            width: 56px !important;
+            height: 56px !important;
             max-height: none !important;
-            width: auto !important;
         }}
-        /* Pin sidebar user content to the bottom */
-        [data-testid="stSidebarContent"] {{
-            display: flex;
-            flex-direction: column;
-            height: 100%;
+        [data-testid="stSidebarHeader"]::after {{
+            content: "Spotify Library Manager";
+            font-size: 1.05rem;
+            font-weight: 700;
+            line-height: 1.2;
+            color: inherit;
+            order: 2;
+            margin-right: auto;
         }}
-        [data-testid="stSidebarUserContent"] {{
-            margin-top: auto;
-            padding-top: 1rem;
+        [data-testid="stSidebarHeader"] [data-testid="stSidebarCollapseButton"] {{
+            order: 3;
+        }}
+
+        /* Ensure parent containers don't break position: sticky when sidebar collapses */
+        [data-testid="stMainBlockContainer"],
+        [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] {{
+            overflow: visible !important;
+        }}
+
+        /* Make the custom top bar sticky with an exact computed background match */
+        [data-testid="stElementContainer"]:has(#slm-top-bar) {{
+            position: sticky;
+            top: 0;
+            padding-top: 3.5rem;
+            margin-top: -3.5rem;
+            z-index: 999;
+            background-color: var(--slm-bg, transparent);
         }}
     </style>
-    <div style="display:flex; align-items:center; justify-content:space-between;
-                padding:4px 0 12px 0; border-bottom:1px solid rgba(250,250,250,0.12); margin-bottom:14px;">
-        <div style="font-weight:700; font-size:1.05rem;">🎵 Spotify Library Manager</div>
+    <div id="slm-top-bar" style="display:flex; align-items:center; justify-content:space-between;
+                padding:12px 0; border-bottom:1px solid rgba(250,250,250,0.12); margin-bottom:14px;">
+        <div id="slm-brand-toggle" title="Open sidebar"
+            style="display:flex; align-items:center; gap:8px; font-weight:700; font-size:1.05rem; cursor:pointer; user-select:none;">
+            <img src="{SMALL_ICON_URI}" width="22" height="22" style="width:22px; height:22px; border-radius:4px; display:block;" />
+            <span>Spotify Library Manager</span>
+        </div>
         <div style="display:flex; align-items:center; gap:8px; font-size:0.9rem; opacity:0.85;">
             {nav_avatar}
             <span>{nav_user_html}</span>
@@ -233,7 +271,68 @@ st.html(
     """
 )
 
+components.html(
+    """
+    <script>
+        const doc = window.parent.document;
+
+        function syncTopBarBg() {
+            const targets = [
+                doc.querySelector('[data-testid="stAppViewContainer"]'),
+                doc.querySelector('[data-testid="stApp"]'),
+                doc.body,
+            ];
+            for (const el of targets) {
+                if (!el) continue;
+                const bg = window.parent.getComputedStyle(el).backgroundColor;
+                if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") {
+                    doc.documentElement.style.setProperty("--slm-bg", bg);
+                    break;
+                }
+            }
+        }
+        syncTopBarBg();
+
+        if (!doc.documentElement.dataset.slmThemeBound) {
+            doc.documentElement.dataset.slmThemeBound = "true";
+            window.parent.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+                setTimeout(syncTopBarBg, 50);
+            });
+        }
+
+        const brand = doc.getElementById("slm-brand-toggle");
+        if (brand && !brand.dataset.bound) {
+            brand.dataset.bound = "true";
+            brand.addEventListener("click", () => {
+                const expandBtn =
+                    doc.querySelector('[data-testid="stExpandSidebarButton"] button') ||
+                    doc.querySelector('[data-testid="stExpandSidebarButton"]') ||
+                    doc.querySelector('[data-testid="collapsedControl"] button');
+                if (expandBtn) {
+                    expandBtn.click();
+                }
+            });
+        }
+    </script>
+    """,
+    height=0,
+)
+
 with st.sidebar:
+    st.html(
+        f"""
+        <div style="display:flex; align-items:center; gap:10px; padding:12px 4px 2px 4px;
+                    border-top:1px solid rgba(250,250,250,0.12);">
+            {nav_avatar}
+            <div style="min-width:0; line-height:1.2;">
+                <div style="font-size:0.88rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                    {nav_user_html}
+                </div>
+                <div style="font-size:0.75rem; opacity:0.6;">Connected to Spotify</div>
+            </div>
+        </div>
+        """
+    )
     with st.popover("🔑 Clear Credentials", width="stretch"):
         st.caption("This will remove your saved `.env` keys and `.cache` token so you can re-enter them.")
         if st.button("Confirm & Reset", type="primary", width="stretch"):
