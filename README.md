@@ -117,6 +117,27 @@ Spotify Development Mode apps enforce a rolling 24-hour API quota. This app cach
 
 ---
 
+## Uninstall
+To remove the macOS app wrapper, unpin it from the Dock, and clear your local Spotify credentials and token cache, run this from the project folder:
+
+```bash
+rm -rf "/Applications/Spotify Library Manager.app" .env .cache
+python3 -c '
+import plistlib, subprocess
+raw = subprocess.check_output(["defaults", "export", "com.apple.dock", "-"])
+data = plistlib.loads(raw)
+data["persistent-apps"] = [
+    app for app in data.get("persistent-apps", [])
+    if app.get("tile-data", {}).get("file-label") != "Spotify Library Manager"
+]
+subprocess.run(["defaults", "import", "com.apple.dock", "-"], input=plistlib.dumps(data), check=True)
+' && killall Dock
+```
+
+To completely remove the project, delete the cloned `spotify-library-manager` folder afterward (this also removes `.venv`).
+
+---
+
 ## Project Structure
 ```text
 ├── .streamlit/
