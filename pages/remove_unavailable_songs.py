@@ -2,13 +2,15 @@ import streamlit as st
 from core.auth import get_spotify_client
 from core.library import ensure_playlists, remove_tracks, update_playlist_count
 from core.loading import loading_task, queue_toast
-from core.playlist_grid import render_playlist_grid
 from core.scan_cache import (
     format_relative_time,
     get_cached_scan,
-    get_recent_scans,
     save_scan_result,
-    update_scan_status,
+)
+from core.scanner import (
+    render_scanner_action_row,
+    render_scanner_nav,
+    render_scanner_picker,
 )
 from core.tracks import fetch_any_tracks
 from core.ui import pluralize, render_confirmation_card
@@ -18,22 +20,16 @@ SCAN_TYPE = "unavail"
 sp = get_spotify_client()
 playlists = ensure_playlists(sp)
 
-if "unavail_active_pl" not in st.session_state:
-    st.session_state.unavail_active_pl = None
-if "unavail_total" not in st.session_state:
-    st.session_state.unavail_total = 0
-if "unavail_tracks" not in st.session_state:
-    st.session_state.unavail_tracks = []
-if "unavail_scanned_at" not in st.session_state:
-    st.session_state.unavail_scanned_at = None
-if "unavail_confirming" not in st.session_state:
-    st.session_state.unavail_confirming = False
-if "unavail_pending_scan" not in st.session_state:
-    st.session_state.unavail_pending_scan = None
-
-
-def _queue_scan(pl: dict, is_rescan: bool) -> None:
-    st.session_state.unavail_pending_scan = (pl, is_rescan)
+for key, default in (
+    ("unavail_active_pl", None),
+    ("unavail_total", 0),
+    ("unavail_tracks", []),
+    ("unavail_scanned_at", None),
+    ("unavail_confirming", False),
+    ("unavail_pending_scan", None),
+):
+    if key not in st.session_state:
+        st.session_state[key] = default
 
 
 def scan_playlist(pl: dict):
@@ -81,51 +77,25 @@ def select_playlist(pl: dict, *, force_rescan: bool = False) -> None:
 pl = st.session_state.unavail_active_pl
 
 if not pl:
-    st.title(":material/music_off: Remove Unavailable Songs")
-    st.caption(
-        "Scan any playlist for grayed-out, delisted, or region-restricted "
-        "tracks so you can clear them out in one click."
-    )
-
-    status_slot = st.empty()
-    pending = st.session_state.unavail_pending_scan
-    scanning_id = pending[0]["id"] if pending else None
-
-    recent_scans = get_recent_scans(SCAN_TYPE)
-    render_playlist_grid(
+    render_scanner_picker(
         playlists,
-        key="ua",
-        action_label="Scan",
-        rescan_label="Rescan",
-        scanned_map=recent_scans,
-        include_liked=True,
-        scanning_id=scanning_id,
-        on_action_click=_queue_scan,
-        hide_scanned_in_expander=True,
+        scan_type=SCAN_TYPE,
+        grid_key="ua",
+        title=":material/music_off: Remove Unavailable Songs",
+        caption=(
+            "Scan any playlist for grayed-out, delisted, or region-restricted "
+            "tracks so you can clear them out in one click."
+        ),
+        pending_key="unavail_pending_scan",
+        on_scan=lambda target, is_rescan: select_playlist(target, force_rescan=is_rescan),
     )
 
-    if pending:
-        pending_pl, is_rescan = pending
-        try:
-            with status_slot.container():
-                select_playlist(pending_pl, force_rescan=is_rescan)
-        finally:
-            st.session_state.unavail_pending_scan = None
-        st.rerun()
-
-    st.stop()
-
-nav_left, nav_right = st.columns([4, 1], vertical_alignment="center")
-with nav_left:
-    if st.button("← All Playlists"):
-        st.session_state.unavail_active_pl = None
-        st.session_state.unavail_confirming = False
-        st.rerun()
-with nav_right:
-    if st.button("↻ Rescan", width="stretch"):
-        select_playlist(pl, force_rescan=True)
-        queue_toast(f"Rescanned '{pl['name']}'", icon="🔄")
-        st.rerun()
+render_scanner_nav(
+    pl,
+    active_key="unavail_active_pl",
+    confirm_key="unavail_confirming",
+    on_rescan=lambda target: select_playlist(target, force_rescan=True),
+)
 
 st.title(pl["name"])
 total_checked = st.session_state.unavail_total
@@ -159,26 +129,14 @@ with st.container(border=True):
 
 st.divider()
 if not st.session_state.unavail_confirming or not to_delete:
-    col_secondary, col_primary = st.columns([1, 2])
-    with col_secondary:
-        if st.button("Mark as Reviewed", width="stretch", key="unavail_reviewed_btn"):
-            update_scan_status(SCAN_TYPE, pl["id"], "reviewed")
-            st.session_state.unavail_active_pl = None
-            st.session_state.unavail_confirming = False
-            queue_toast(f"Marked '{pl['name']}' as reviewed", icon="✅")
-            st.rerun()
-    with col_primary:
-        if to_delete:
-            if st.button(
-                f"Remove {len(to_delete)} {'Track' if len(to_delete) == 1 else 'Tracks'}",
-                type="primary",
-                width="stretch",
-                key="unavail_start_btn",
-            ):
-                st.session_state.unavail_confirming = True
-                st.rerun()
-        else:
-            st.button("Select tracks above to remove", disabled=True, width="stretch", key="unavail_disabled_btn")
+    render_scanner_action_row(
+        pl,
+        to_delete,
+        scan_type=SCAN_TYPE,
+        active_key="unavail_active_pl",
+        confirm_key="unavail_confirming",
+        key_prefix="unavail",
+    )
 else:
     confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
     if render_confirmation_card(

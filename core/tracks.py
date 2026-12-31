@@ -35,6 +35,13 @@ def fetch_editable_playlists(sp):
     playlists.sort(key=lambda pl: pl["name"].lower())
     return playlists
 
+_TRACK_FIELDS = (
+    "id,uri,name,duration_ms,is_local,is_playable,restrictions,"
+    "external_ids(isrc),artists(name),album(name,release_date)"
+)
+_PLAYLIST_ITEMS_FIELDS = f"items(added_at,track({_TRACK_FIELDS}),item({_TRACK_FIELDS}))"
+
+
 def fetch_playlist_tracks(sp, playlist_id, market=None):
     tracks = []
     local_skipped = 0
@@ -44,6 +51,7 @@ def fetch_playlist_tracks(sp, playlist_id, market=None):
             "limit": 100,
             "offset": offset,
             "additional_types": ("track",),
+            "fields": _PLAYLIST_ITEMS_FIELDS,
         }
         if market:
             kwargs["market"] = market

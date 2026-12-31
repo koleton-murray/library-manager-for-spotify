@@ -127,6 +127,7 @@ def render_auth_error(error_msg: str) -> None:
                 CACHE_PATH.unlink()
             clear_rate_limit()
             load_dotenv(ENV_PATH, override=True)
+            st.session_state.pop("_spotify_client", None)
             st.session_state.pop("current_user", None)
             st.rerun()
 
@@ -173,6 +174,10 @@ def get_spotify_client():
     if st.session_state.get("demo_mode"):
         return MockSpotifyClient()
 
+    cached_client = st.session_state.get("_spotify_client")
+    if cached_client is not None:
+        return cached_client
+
     load_dotenv(ENV_PATH, override=True)
     client_id = os.getenv("SPOTIPY_CLIENT_ID")
     client_secret = os.getenv("SPOTIPY_CLIENT_SECRET")
@@ -187,7 +192,9 @@ def get_spotify_client():
         scope=ALL_SCOPES,
         cache_path=str(CACHE_PATH),
     )
-    return spotipy.Spotify(auth_manager=auth_manager, retries=0)
+    client = spotipy.Spotify(auth_manager=auth_manager, retries=0)
+    st.session_state["_spotify_client"] = client
+    return client
 
 
 def get_current_user(sp):

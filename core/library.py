@@ -228,10 +228,32 @@ def remove_tracks(sp, pl: dict, to_delete: list[dict], *, all_tracks: list[dict]
         update_playlist_count(pl, delta=-removed_count)
 
 
+def add_playlist_to_cache(pl: dict) -> None:
+    """Insert a newly created playlist into session state and disk cache immediately."""
+    pl_id = pl.get("id")
+    if not pl_id:
+        return
+
+    playlists = st.session_state.get("playlists")
+    if isinstance(playlists, list) and not any(p.get("id") == pl_id for p in playlists):
+        playlists.append(pl)
+        playlists.sort(key=lambda p: p["name"].lower())
+
+    overview = st.session_state.get("library_overview") or get_cached_overview()
+    if isinstance(overview, dict) and isinstance(overview.get("playlists"), list):
+        if not any(p.get("id") == pl_id for p in overview["playlists"]):
+            overview["playlists"].append(pl)
+            overview["playlists"].sort(key=lambda p: p["name"].lower())
+        if "library_overview" in st.session_state:
+            st.session_state.library_overview = overview
+        if isinstance(overview.get("liked_total"), int):
+            save_cached_overview(overview["playlists"], overview["liked_total"])
+
+
 def create_playlist(sp, name: str, *, description: str = "") -> dict:
-    """Create a playlist for the current user via POST /me/playlists and sync cache."""
+    """Create a playlist for the current user via POST /me/playlists and update cache in place."""
     created = sp.current_user_playlist_create(name=name, description=description)
-    refresh_playlists(sp)
+    add_playlist_to_cache(created)
     return created
 
 

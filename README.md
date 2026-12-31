@@ -156,6 +156,7 @@ To completely remove the project, delete the cloned `spotify-library-manager` fo
 │   ├── mock_spotify.py             # Demo Mode client
 │   ├── playlist_grid.py            # Playlist card grid
 │   ├── scan_cache.py               # 24h local cache
+│   ├── scanner.py                  # Shared scan page flow
 │   ├── tracks.py                   # Track fetching & matching
 │   └── ui.py                       # Shared UI components
 ├── pages/
@@ -168,6 +169,8 @@ To completely remove the project, delete the cloned `spotify-library-manager` fo
 │   ├── manage_playlists.py         # Edit & delete playlists
 │   ├── export_playlists.py         # CSV/JSON/ZIP export
 │   └── import_playlists.py         # Backup & list import
+├── tests/
+│   └── test_smoke.py               # Unit & Demo Mode smoke tests
 ├── app.py                          # Entry point & Library Overview
 ├── desktop.py                      # macOS window wrapper
 ├── install_mac_app.sh              # macOS .app installer
