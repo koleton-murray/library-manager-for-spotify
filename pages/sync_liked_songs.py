@@ -1,7 +1,7 @@
 from datetime import datetime
 import streamlit as st
 from core.auth import get_current_user, get_spotify_client
-from core.library import ensure_playlists, refresh_playlists, update_playlist_count
+from core.library import build_playlist_options, ensure_playlists, refresh_playlists, update_playlist_count
 from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import fetch_liked_tracks, get_playlist_count
 
@@ -22,36 +22,35 @@ if "sync_confirming" not in st.session_state:
 
 mode = st.radio(
     "Destination:",
-    ["Sync to an existing playlist", "Create a new public playlist"],
+    ["Sync to an existing playlist", "Create a new playlist"],
     horizontal=True,
     on_change=lambda: st.session_state.update(sync_confirming=False),
 )
 
-pl_names = [pl["name"] for pl in playlists]
-
 target_pl = None
 new_pl_name = ""
-make_public = True
 
 if mode == "Sync to an existing playlist":
     if not playlists:
-        st.info("You don't have any editable playlists yet. Switch to **Create a new public playlist** above.")
+        st.info("You don't have any editable playlists yet. Switch to **Create a new playlist** above.")
         st.stop()
 
+    pl_options = build_playlist_options(playlists)
+    option_labels = list(pl_options.keys())
     candidates = {
         f"{first_name}'s liked songs".lower(),
         f"{display_name}'s liked songs".lower(),
     }
     default_idx = next(
-        (i for i, name in enumerate(pl_names) if name.lower() in candidates),
+        (i for i, lbl in enumerate(option_labels) if pl_options[lbl]["name"].lower() in candidates),
         next(
-            (i for i, name in enumerate(pl_names) if "liked songs" in name.lower()),
+            (i for i, lbl in enumerate(option_labels) if "liked songs" in pl_options[lbl]["name"].lower()),
             0,
         ),
     )
 
-    target_name = st.selectbox("Target playlist", pl_names, index=default_idx)
-    target_pl = playlists[pl_names.index(target_name)]
+    target_label = st.selectbox("Target playlist", option_labels, index=default_idx)
+    target_pl = pl_options[target_label]
 else:
     name_options = [f"Display name ({display_name}'s Liked Songs)"]
     if first_name != display_name:
@@ -72,8 +71,6 @@ else:
     else:
         new_pl_name = st.text_input("Custom playlist name", value=suggested_name).strip()
 
-    make_public = st.checkbox("Make playlist public (recommended for sharing with friends)", value=True)
-
 desc_base = st.text_input("Description prefix", value=DEFAULT_DESCRIPTION)
 today = datetime.now().strftime("%-m/%-d/%Y")
 new_description = f"{desc_base.strip()} ~ Last updated {today}"
@@ -82,11 +79,10 @@ with st.container(border=True):
     if target_pl:
         st.markdown(f"**Target:** {target_pl['name']} ({get_playlist_count(target_pl)} tracks currently)")
     else:
-        visibility = "Public" if make_public else "Private"
-        st.markdown(f"**New playlist:** {new_pl_name or '(enter a name above)'} ({visibility})")
+        st.markdown(f"**New playlist:** {new_pl_name or '(enter a name above)'}")
     st.markdown(f"**Description:** `{new_description}`")
 
-if mode == "Create a new public playlist" and not new_pl_name:
+if mode == "Create a new playlist" and not new_pl_name:
     st.warning("Enter a name for the new playlist to continue.")
     st.stop()
 
@@ -109,8 +105,8 @@ else:
             )
         else:
             st.warning(
-                f"This will create a new {'public' if make_public else 'private'} playlist named "
-                f"**{new_pl_name}** and fill it with all of your Liked Songs."
+                f"This will create a new playlist named **{new_pl_name}** "
+                "and fill it with all of your Liked Songs."
             )
 
         c_cancel, c_confirm = st.columns(2)
@@ -132,10 +128,8 @@ else:
 
                 if not target_pl:
                     task.write(f"Creating playlist '{new_pl_name}'...")
-                    target_pl = sp.user_playlist_create(
-                        user["id"],
+                    target_pl = sp.current_user_playlist_create(
                         name=new_pl_name,
-                        public=make_public,
                         description=new_description,
                     )
                     refresh_playlists(sp)

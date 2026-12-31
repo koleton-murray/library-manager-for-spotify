@@ -7,6 +7,7 @@ from pathlib import Path
 import time
 
 from PIL import Image
+from spotipy.exceptions import SpotifyException
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -16,6 +17,7 @@ from core.auth import (
     get_current_user,
     get_rate_limit_reset,
     get_spotify_client,
+    record_rate_limit,
 )
 from core.playlist_grid import render_playlist_grid
 from core.scan_cache import (
@@ -379,4 +381,17 @@ if st.session_state.get("demo_mode"):
     render_rate_limit_banner()
 
 flush_toasts()
-pg.run()
+try:
+    pg.run()
+except SpotifyException as e:
+    if e.http_status == 429:
+        record_rate_limit(e)
+        st.session_state.demo_mode = True
+        st.session_state.demo_reason = f"HTTP 429: {e.reason or 'Rate limit reached'}"
+        for key in ["current_user", "library_overview", "playlists"]:
+            st.session_state.pop(key, None)
+        for key in list(st.session_state.keys()):
+            if key.startswith("top_data_"):
+                st.session_state.pop(key, None)
+        st.rerun()
+    raise

@@ -3,8 +3,8 @@ from datetime import datetime
 import html
 import pandas as pd
 import streamlit as st
-from core.auth import get_current_user, get_spotify_client
-from core.library import refresh_playlists
+from core.auth import get_spotify_client
+from core.library import refresh_playlists, update_playlist_count
 from core.loading import loading_task, queue_toast, run_in_batches
 from core.scan_cache import (
     format_relative_time,
@@ -21,7 +21,6 @@ a.sp-link:hover { text-decoration: underline; }
 """)
 
 sp = get_spotify_client()
-user = get_current_user(sp)
 
 header_cols = st.columns([4, 1], vertical_alignment="center")
 with header_cols[0]:
@@ -277,7 +276,6 @@ if view_mode == "Tracks":
 
     with st.expander("💾 Save these Top Tracks as a Spotify Playlist", expanded=False):
         pl_name = st.text_input("Playlist name", value=default_pl_name).strip()
-        make_public = st.checkbox("Make playlist public", value=False)
         if st.button(
             f"Create '{pl_name}' ({len(top_tracks)} songs)",
             type="primary",
@@ -291,10 +289,8 @@ if view_mode == "Tracks":
                 expanded=True,
             ) as task:
                 task.write("Creating playlist on Spotify...")
-                created = sp.user_playlist_create(
-                    user["id"],
+                created = sp.current_user_playlist_create(
                     name=pl_name,
-                    public=make_public,
                     description=f"My top {len(top_tracks)} Spotify tracks ({range_label}) — saved {today}.",
                 )
                 uris = [t["uri"] for t in top_tracks if t.get("uri")]
@@ -306,6 +302,7 @@ if view_mode == "Tracks":
                 )
                 task.write("Refreshing your playlist library...")
                 refresh_playlists(sp)
+                update_playlist_count(created, new_total=len(uris))
 
             queue_toast(f"Saved '{pl_name}' ({len(uris)} songs) to your library!", icon="✅")
             st.rerun()

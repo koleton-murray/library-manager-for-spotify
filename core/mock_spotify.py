@@ -130,7 +130,24 @@ class MockSpotifyClient:
             description=description,
         )
 
+    def search(self, q, limit=10, offset=0, type="track", market=None):
+        query = (q or "").lower()
+        matches = [
+            t for t in self._tracks
+            if query in t["name"].lower()
+            or any(query in a["name"].lower() for a in t.get("artists", []))
+        ]
+        items = (matches or self._tracks)[offset : offset + limit]
+        return {"tracks": {"items": items, "total": len(items)}}
+
     def playlist_add_items(self, playlist_id, items, position=None):
+        return {"snapshot_id": "mock_snapshot"}
+
+    def playlist_replace_items(self, playlist_id, items):
+        for pl in self._playlists:
+            if pl["id"] == playlist_id:
+                pl["tracks"]["total"] = len(items)
+                break
         return {"snapshot_id": "mock_snapshot"}
 
     def playlist_remove_all_occurrences_of_items(self, playlist_id, items, snapshot_id=None):

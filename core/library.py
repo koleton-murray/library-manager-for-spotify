@@ -186,7 +186,13 @@ def build_playlist_options(playlists: list[dict], *, include_liked: bool = False
     if include_liked:
         options[LIKED_SONGS_PL["name"]] = LIKED_SONGS_PL
     for pl in playlists:
-        options[f"{pl['name']} ({get_playlist_count(pl)} tracks)"] = pl
+        base = f"{pl['name']} ({get_playlist_count(pl)} tracks)"
+        label = base
+        idx = 2
+        while label in options:
+            label = f"{base} #{idx}"
+            idx += 1
+        options[label] = pl
     return options
 
 
