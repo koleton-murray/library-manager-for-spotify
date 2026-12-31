@@ -5,6 +5,7 @@ import streamlit as st
 
 from core.scan_cache import format_relative_time, get_cached_overview
 from core.tracks import LIKED_SONGS_PL, get_playlist_count
+from core.ui import get_visibility, pluralize
 
 _GRID_COLS_STATE_KEY = "playlist_grid_cols"
 
@@ -55,14 +56,7 @@ def _get_thumbnail_url(pl: dict) -> str | None:
     return last if isinstance(last, str) else None
 
 
-def _get_visibility(pl: dict) -> tuple[str, str]:
-    if pl.get("is_liked"):
-        return "🔒", "Private"
-    if pl.get("collaborative"):
-        return "🤝", "Collaborative"
-    if pl.get("public"):
-        return "🌐", "Public"
-    return "🔒", "Private"
+
 
 
 def _resolve_liked_total(liked_total: int | None) -> int | None:
@@ -95,13 +89,13 @@ def _build_card_html(
     thumb_url = _get_thumbnail_url(pl)
     pl_url = (pl.get("external_urls") or {}).get("spotify")
     pl_name = html.escape(pl["name"])
-    vis_emoji, vis_label = _get_visibility(pl)
+    vis_emoji, vis_label = get_visibility(pl)
 
     if pl.get("is_liked"):
-        count_text = f"{liked_total:,} tracks" if isinstance(liked_total, int) else "Your saved tracks"
+        count_text = pluralize(liked_total, "track") if isinstance(liked_total, int) else "Your saved tracks"
     else:
         count = get_playlist_count(pl)
-        count_text = f"{count:,} tracks" if isinstance(count, int) else f"{count} tracks"
+        count_text = pluralize(count, "track") if isinstance(count, int) else f"{count} tracks"
 
     if thumb_url:
         safe_thumb = html.escape(thumb_url, quote=True)

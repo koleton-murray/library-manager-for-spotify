@@ -228,6 +228,35 @@ def remove_tracks(sp, pl: dict, to_delete: list[dict], *, all_tracks: list[dict]
         update_playlist_count(pl, delta=-removed_count)
 
 
+def create_playlist(sp, name: str, *, description: str = "") -> dict:
+    """Create a playlist for the current user via POST /me/playlists and sync cache."""
+    created = sp.current_user_playlist_create(name=name, description=description)
+    refresh_playlists(sp)
+    return created
+
+
+def add_tracks(
+    sp,
+    pl: dict,
+    uris: list[str],
+    *,
+    label: str | None = None,
+    update_cache: bool = True,
+) -> int:
+    """Add track URIs to a playlist in batches of 100 and update cached track counts."""
+    if not uris:
+        return 0
+    run_in_batches(
+        uris,
+        batch_size=100,
+        action=lambda chunk: sp.playlist_add_items(pl["id"], chunk),
+        label=label or f"Adding tracks to '{pl['name']}'",
+    )
+    if update_cache:
+        update_playlist_count(pl, delta=len(uris))
+    return len(uris)
+
+
 def remove_playlists(sp, playlists: list[dict]) -> None:
     """Unfollow/remove playlists via Spotify's DELETE /me/library endpoint.
 

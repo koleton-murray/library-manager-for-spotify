@@ -11,20 +11,17 @@ from core.library import (
 )
 from core.loading import loading_task, queue_toast
 from core.tracks import get_playlist_count
+from core.ui import format_visibility, pluralize, render_confirmation_card, render_page_header
 
 sp = get_spotify_client()
 user = get_current_user(sp)
 
-header_cols = st.columns([4, 1], vertical_alignment="center")
-with header_cols[0]:
-    st.title(":material/tune: Manage Playlists")
-with header_cols[1]:
-    if st.button("↻ Refresh", width="stretch"):
-        with loading_task("Refreshing your playlists...", done_label="Playlists refreshed") as task:
-            task.write("Fetching latest playlists from Spotify...")
-            refresh_playlists(sp)
-        queue_toast("Playlists refreshed!", icon="✅")
-        st.rerun()
+if render_page_header(":material/tune: Manage Playlists", refresh_key="manage_refresh_btn"):
+    with loading_task("Refreshing your playlists...", done_label="Playlists refreshed") as task:
+        task.write("Fetching latest playlists from Spotify...")
+        refresh_playlists(sp)
+    queue_toast("Playlists refreshed!", icon="✅")
+    st.rerun()
 
 st.caption("Edit playlist names and descriptions, or clean up empty and unwanted playlists.")
 
@@ -54,7 +51,7 @@ with tab_details:
 
         pl_images = pl.get("images") or []
         thumb_url = pl_images[0]["url"] if pl_images else None
-        vis_text = "🤝 Collaborative" if pl.get("collaborative") else ("🌐 Public" if pl.get("public") else "🔒 Private")
+        vis_text = format_visibility(pl)
         pl_name = html.escape(pl["name"])
         thumb_html = (
             f'<img src="{html.escape(thumb_url, quote=True)}" style="width:72px; height:72px; object-fit:cover; border-radius:6px; flex-shrink:0; display:block;" />'
@@ -132,7 +129,7 @@ with tab_cleanup:
             st.button("Select playlists above to delete", disabled=True, width="stretch", key="cleanup_disabled_btn")
         elif not st.session_state.cleanup_confirming:
             if st.button(
-                f"Delete {len(to_delete)} {'Playlist' if len(to_delete) == 1 else 'Playlists'}",
+                f"Delete {pluralize(len(to_delete), 'Playlist')}",
                 type="primary",
                 width="stretch",
                 key="cleanup_start_btn",
@@ -140,24 +137,22 @@ with tab_cleanup:
                 st.session_state.cleanup_confirming = True
                 st.rerun()
         else:
-            with st.container(border=True):
-                st.warning(f"Delete **{len(to_delete)} playlist(s)** from your library?")
-                for p in to_delete:
-                    st.markdown(f"- **{p['name']}** ({get_playlist_count(p)} tracks)")
-                c_cancel, c_confirm = st.columns(2)
-                if c_cancel.button("Cancel", width="stretch", key="cleanup_cancel_btn"):
+            confirm_label = "Delete Playlist" if len(to_delete) == 1 else "Delete Playlists"
+            if render_confirmation_card(
+                state_key="cleanup_confirming",
+                warning_text=f"Delete **{pluralize(len(to_delete), 'playlist')}** from your library?",
+                confirm_label=confirm_label,
+                key_prefix="cleanup",
+                details_fn=lambda: [st.markdown(f"- **{p['name']}** ({get_playlist_count(p)} tracks)") for p in to_delete],
+            ):
+                with loading_task(
+                    f"Deleting {pluralize(len(to_delete), 'playlist')}...",
+                    done_label="Playlists deleted!",
+                    expanded=True,
+                ):
+                    remove_playlists(sp, to_delete)
+                    remove_playlists_from_cache({p["id"] for p in to_delete})
                     st.session_state.cleanup_confirming = False
-                    st.rerun()
-                confirm_label = "Delete Playlist" if len(to_delete) == 1 else "Delete Playlists"
-                if c_confirm.button(confirm_label, type="primary", width="stretch", key="cleanup_confirm_btn"):
-                    with loading_task(
-                        f"Deleting {len(to_delete)} playlist(s)...",
-                        done_label="Playlists deleted!",
-                        expanded=True,
-                    ):
-                        remove_playlists(sp, to_delete)
-                        remove_playlists_from_cache({p["id"] for p in to_delete})
-                        st.session_state.cleanup_confirming = False
 
-                    queue_toast(f"Deleted {len(to_delete)} playlist(s).", icon="✅")
-                    st.rerun()
+                queue_toast(f"Deleted {pluralize(len(to_delete), 'playlist')}.", icon="✅")
+                st.rerun()

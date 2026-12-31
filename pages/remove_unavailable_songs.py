@@ -11,6 +11,7 @@ from core.scan_cache import (
     update_scan_status,
 )
 from core.tracks import fetch_any_tracks
+from core.ui import pluralize, render_confirmation_card
 
 SCAN_TYPE = "unavail"
 
@@ -179,40 +180,35 @@ if not st.session_state.unavail_confirming or not to_delete:
         else:
             st.button("Select tracks above to remove", disabled=True, width="stretch", key="unavail_disabled_btn")
 else:
-    with st.container(border=True):
-        st.warning(f"Remove **{len(to_delete)} unavailable track(s)** from **{pl['name']}**?")
-        for t in to_delete:
-            st.markdown(f"- **{t['name']}** — {t['artist']} ({t['album']})")
+    confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
+    if render_confirmation_card(
+        state_key="unavail_confirming",
+        warning_text=f"Remove **{pluralize(len(to_delete), 'unavailable track')}** from **{pl['name']}**?",
+        confirm_label=confirm_label,
+        key_prefix="unavail",
+        details_fn=lambda: [st.markdown(f"- **{t['name']}** — {t['artist']} ({t['album']})") for t in to_delete],
+    ):
+        with loading_task(
+            f"Removing {pluralize(len(to_delete), 'unavailable track')}...",
+            done_label="Tracks removed!",
+            expanded=True,
+        ) as task:
+            remove_tracks(sp, pl, to_delete)
+            task.write("Refreshing playlist...")
+            refreshed_total, refreshed_unavail = scan_playlist(pl)
+            st.session_state.unavail_total = refreshed_total
+            st.session_state.unavail_tracks = refreshed_unavail
 
-        c_cancel, c_confirm = st.columns(2)
-        with c_cancel:
-            if st.button("Cancel", width="stretch", key="unavail_cancel_btn"):
-                st.session_state.unavail_confirming = False
-                st.rerun()
-        with c_confirm:
-            confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
-            if st.button(confirm_label, type="primary", width="stretch", key="unavail_confirm_btn"):
-                with loading_task(
-                    f"Removing {len(to_delete)} unavailable track(s)...",
-                    done_label="Tracks removed!",
-                    expanded=True,
-                ) as task:
-                    remove_tracks(sp, pl, to_delete)
-                    task.write("Refreshing playlist...")
-                    refreshed_total, refreshed_unavail = scan_playlist(pl)
-                    st.session_state.unavail_total = refreshed_total
-                    st.session_state.unavail_tracks = refreshed_unavail
-
-                update_playlist_count(pl, new_total=refreshed_total, invalidate_scans=False)
-                save_scan_result(
-                    SCAN_TYPE,
-                    pl["id"],
-                    status=f"removed {len(to_delete)}",
-                    track_count=refreshed_total,
-                    results={"total": refreshed_total, "unavailable": refreshed_unavail},
-                )
-                saved = get_cached_scan(SCAN_TYPE, pl["id"])
-                st.session_state.unavail_scanned_at = (saved or {}).get("scanned_at")
-                st.session_state.unavail_confirming = False
-                queue_toast(f"Removed {len(to_delete)} unavailable track(s) from '{pl['name']}'", icon="✅")
-                st.rerun()
+        update_playlist_count(pl, new_total=refreshed_total, invalidate_scans=False)
+        save_scan_result(
+            SCAN_TYPE,
+            pl["id"],
+            status=f"removed {len(to_delete)}",
+            track_count=refreshed_total,
+            results={"total": refreshed_total, "unavailable": refreshed_unavail},
+        )
+        saved = get_cached_scan(SCAN_TYPE, pl["id"])
+        st.session_state.unavail_scanned_at = (saved or {}).get("scanned_at")
+        st.session_state.unavail_confirming = False
+        queue_toast(f"Removed {pluralize(len(to_delete), 'unavailable track')} from '{pl['name']}'", icon="✅")
+        st.rerun()

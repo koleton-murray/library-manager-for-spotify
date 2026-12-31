@@ -4,9 +4,10 @@ import json
 import re
 import streamlit as st
 from core.auth import get_spotify_client
-from core.library import build_playlist_options, ensure_playlists, refresh_playlists, update_playlist_count
+from core.library import add_tracks, build_playlist_options, create_playlist, ensure_playlists
 from core.loading import loading_task, queue_toast, run_in_batches
 from core.tracks import fetch_playlist_tracks
+from core.ui import pluralize, render_confirmation_card
 
 _TRACK_URI_RE = re.compile(r"^spotify:track:([0-9A-Za-z]+)$")
 _TRACK_URL_RE = re.compile(
@@ -178,8 +179,7 @@ def _run_import(*, selected_tracks: list[dict], target_pl: dict | None, new_name
     ) as task:
         if not target_pl:
             task.write(f"Creating playlist '{new_name}'...")
-            target_pl = sp.current_user_playlist_create(name=new_name)
-            refresh_playlists(sp)
+            target_pl = create_playlist(sp, new_name)
             uris_to_add = uris
         else:
             task.write(f"Checking existing tracks in '{target_pl['name']}'...")
@@ -188,13 +188,7 @@ def _run_import(*, selected_tracks: list[dict], target_pl: dict | None, new_name
             uris_to_add = [u for u in uris if u not in existing_uris]
 
         if uris_to_add:
-            run_in_batches(
-                uris_to_add,
-                batch_size=100,
-                action=lambda chunk: sp.playlist_add_items(target_pl["id"], chunk),
-                label=f"Adding tracks to '{target_pl['name']}'",
-            )
-            update_playlist_count(target_pl, delta=len(uris_to_add))
+            add_tracks(sp, target_pl, uris_to_add)
 
     skipped = len(uris) - len(uris_to_add)
     notes = []
@@ -264,11 +258,10 @@ else:
             st.session_state.import_confirming = True
             st.rerun()
     else:
-        with st.container(border=True):
-            st.warning(f"Import **{len(selected)} track(s)** into **{target_pl['name']}**?")
-            c_cancel, c_confirm = st.columns(2)
-            if c_cancel.button("Cancel", width="stretch", key="import_cancel_btn"):
-                st.session_state.import_confirming = False
-                st.rerun()
-            if c_confirm.button("Add Tracks", type="primary", width="stretch", key="import_confirm_btn"):
-                _run_import(selected_tracks=selected, target_pl=target_pl, new_name="")
+        if render_confirmation_card(
+            state_key="import_confirming",
+            warning_text=f"Import **{pluralize(len(selected), 'track')}** into **{target_pl['name']}**?",
+            confirm_label="Add Tracks",
+            key_prefix="import",
+        ):
+            _run_import(selected_tracks=selected, target_pl=target_pl, new_name="")

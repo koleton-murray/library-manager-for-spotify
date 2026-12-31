@@ -2,7 +2,8 @@ import streamlit as st
 from core.auth import get_spotify_client
 from core.library import build_playlist_options, ensure_playlists, remove_tracks
 from core.loading import loading_task, queue_toast
-from core.tracks import fetch_any_tracks
+from core.tracks import compare_tracks, fetch_any_tracks
+from core.ui import pluralize, render_confirmation_card
 
 sp = get_spotify_client()
 
@@ -55,18 +56,11 @@ elif st.button(f"Compare '{dep_pl['name']}' against '{keep_pl['name']}'", type="
         task.write(f"Fetching tracks from '{keep_pl['name']}'...")
         keep_tracks, _ = fetch_any_tracks(sp, keep_pl)
         task.write(f"Comparing {len(dep_tracks):,} tracks against {len(keep_tracks):,} tracks...")
-
-        keep_uris = {t["uri"] for t in keep_tracks}
-        keep_isrcs = {t["isrc"] for t in keep_tracks if t["isrc"]}
-        keep_norms = {t["norm_key"]: t["name"] for t in keep_tracks}
-
-        overlaps = []
-        for t in dep_tracks:
-            if t["uri"] in keep_uris or (t["isrc"] and t["isrc"] in keep_isrcs):
-                overlaps.append({**t, "match_type": "exact", "matched_name": None})
-            elif t["norm_key"] in keep_norms:
-                overlaps.append({**t, "match_type": "similar", "matched_name": keep_norms[t["norm_key"]]})
-
+        diff = compare_tracks(dep_tracks, keep_tracks)
+        overlaps = [
+            *({**t, "match_type": "exact", "matched_name": None} for t in diff["exact"]),
+            *({**t, "match_type": "similar"} for t in diff["similar"]),
+        ]
         overlaps.sort(key=lambda t: t["name"].lower())
         st.session_state.cons_results = {
             "dep_pl": dep_pl,
@@ -122,7 +116,7 @@ if not to_delete:
     st.button("Select tracks above to remove", disabled=True, width="stretch", key="cons_disabled_btn")
 elif not st.session_state.cons_confirming:
     if st.button(
-        f"Remove {len(to_delete)} {'Track' if len(to_delete) == 1 else 'Tracks'} from '{res['dep_pl']['name']}'",
+        f"Remove {pluralize(len(to_delete), 'Track')} from '{res['dep_pl']['name']}'",
         type="primary",
         width="stretch",
         key="cons_start_btn",
@@ -131,30 +125,27 @@ elif not st.session_state.cons_confirming:
         st.rerun()
 else:
     remaining_after = res["dep_total"] - len(to_delete)
-    with st.container(border=True):
-        st.warning(
-            f"Remove **{len(to_delete)} track(s)** from **{res['dep_pl']['name']}**? "
-            f"({remaining_after} unique track(s) will remain.)"
-        )
-        c_cancel, c_confirm = st.columns(2)
-        with c_cancel:
-            if st.button("Cancel", width="stretch", key="cons_cancel_btn"):
-                st.session_state.cons_confirming = False
-                st.rerun()
-        with c_confirm:
-            confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
-            if st.button(confirm_label, type="primary", width="stretch", key="cons_confirm_btn"):
-                with loading_task(
-                    f"Removing {len(to_delete)} shared track(s)...",
-                    done_label="Shared tracks removed!",
-                    expanded=True,
-                ):
-                    remove_tracks(sp, res["dep_pl"], to_delete)
+    confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
+    if render_confirmation_card(
+        state_key="cons_confirming",
+        warning_text=(
+            f"Remove **{pluralize(len(to_delete), 'track')}** from **{res['dep_pl']['name']}**? "
+            f"({pluralize(remaining_after, 'unique track')} will remain.)"
+        ),
+        confirm_label=confirm_label,
+        key_prefix="cons",
+    ):
+        with loading_task(
+            f"Removing {pluralize(len(to_delete), 'shared track')}...",
+            done_label="Shared tracks removed!",
+            expanded=True,
+        ):
+            remove_tracks(sp, res["dep_pl"], to_delete)
 
-                st.session_state.cons_results = None
-                st.session_state.cons_confirming = False
-                queue_toast(
-                    f"Removed {len(to_delete)} track(s) from '{res['dep_pl']['name']}' ({remaining_after} left)",
-                    icon="✅",
-                )
-                st.rerun()
+        st.session_state.cons_results = None
+        st.session_state.cons_confirming = False
+        queue_toast(
+            f"Removed {pluralize(len(to_delete), 'track')} from '{res['dep_pl']['name']}' ({remaining_after:,} left)",
+            icon="✅",
+        )
+        st.rerun()

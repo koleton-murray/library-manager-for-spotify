@@ -26,6 +26,7 @@ from core.scan_cache import (
     save_cached_overview,
 )
 from core.tracks import fetch_editable_playlists, get_playlist_count
+from core.ui import render_page_header
 
 ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
 
@@ -116,21 +117,19 @@ def home_page():
     playlists = st.session_state.playlists
 
     # --- Home Header ---
-    header_cols = st.columns([4, 1], vertical_alignment="center")
-    with header_cols[0]:
-        st.title(":material/library_music: Library Overview")
-        last_synced = format_relative_time(overview.get("scanned_at"))
-        if last_synced:
-            st.caption(f"Cached library overview · last refreshed {last_synced}")
-    with header_cols[1]:
-        if st.button("↻ Refresh", width="stretch"):
-            with loading_task("Refreshing your Spotify library...", done_label="Library refreshed") as task:
-                task.write("Fetching latest playlists and track counts...")
-                overview = load_library_overview(sp)
-                st.session_state.library_overview = overview
-                st.session_state.playlists = overview["playlists"]
-            queue_toast("Library refreshed!", icon="✅")
-            st.rerun()
+    last_synced = format_relative_time(overview.get("scanned_at"))
+    if render_page_header(
+        ":material/library_music: Library Overview",
+        caption=f"Cached library overview · last refreshed {last_synced}" if last_synced else None,
+        refresh_key="overview_refresh_btn",
+    ):
+        with loading_task("Refreshing your Spotify library...", done_label="Library refreshed") as task:
+            task.write("Fetching latest playlists and track counts...")
+            overview = load_library_overview(sp)
+            st.session_state.library_overview = overview
+            st.session_state.playlists = overview["playlists"]
+        queue_toast("Library refreshed!", icon="✅")
+        st.rerun()
 
 
     # --- Library Stats ---

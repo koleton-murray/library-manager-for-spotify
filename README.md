@@ -146,31 +146,32 @@ To completely remove the project, delete the cloned `spotify-library-manager` fo
 ## Project Structure
 ```text
 ├── .streamlit/
-│   └── config.toml                # Minimal toolbar config
+│   └── config.toml                 # Streamlit config
 ├── assets/
-│   └── icon.png                   # App icon source (used for sidebar logo & macOS .icns)
+│   └── icon.png                    # App icon
 ├── core/
-│   ├── auth.py                    # Spotify OAuth, credential reset, & Demo Mode fallback
-│   ├── library.py                 # Playlist cache helpers, batch deletes, & library sync
-│   ├── loading.py                 # Progress bars, status containers, & queued toasts
-│   ├── mock_spotify.py            # Offline dummy client for Demo Mode
-│   ├── playlist_grid.py           # Unified 1/2/3-column playlist card grid
-│   ├── scan_cache.py              # 24h local JSON cache (.scan_cache.json)
-│   └── tracks.py                  # Shared playlist & track normalization helpers
+│   ├── auth.py                     # Spotify OAuth & Demo Mode
+│   ├── library.py                  # Playlist writes & cache sync
+│   ├── loading.py                  # Progress bars & toasts
+│   ├── mock_spotify.py             # Demo Mode client
+│   ├── playlist_grid.py            # Playlist card grid
+│   ├── scan_cache.py               # 24h local cache
+│   ├── tracks.py                   # Track fetching & matching
+│   └── ui.py                       # Shared UI components
 ├── pages/
-│   ├── my_stats.py                # Top tracks & artists with charts and caching
-│   ├── sync_liked_songs.py        # Mirror Liked Songs to a shareable playlist
-│   ├── copy_songs.py              # Copy unique tracks between playlists
-│   ├── remove_shared_songs.py     # Remove overlapping tracks between playlists
-│   ├── remove_duplicate_songs.py  # Find & remove duplicate tracks in a playlist
-│   ├── remove_unavailable_songs.py# Find & remove grayed-out / restricted tracks
-│   ├── manage_playlists.py        # Playlist Details editor & Cleanup/Delete tab
-│   ├── export_playlists.py        # Export playlists to CSV/JSON/ZIP
-│   └── import_playlists.py        # Import from CSV/JSON backups or pasted song lists
-├── app.py                         # Streamlit entry point, navigation, & Library Overview
-├── desktop.py                     # Native macOS window wrapper (pywebview)
-├── install_mac_app.sh             # One-command macOS .app bundle & icon installer
-├── run.sh                         # Launcher script (bootstraps .venv & runs desktop.py)
+│   ├── my_stats.py                 # Listening stats
+│   ├── sync_liked_songs.py         # Liked Songs mirror
+│   ├── copy_songs.py               # Copy unique tracks
+│   ├── remove_shared_songs.py      # Remove overlapping tracks
+│   ├── remove_duplicate_songs.py   # Duplicate track cleaner
+│   ├── remove_unavailable_songs.py # Unavailable track cleaner
+│   ├── manage_playlists.py         # Edit & delete playlists
+│   ├── export_playlists.py         # CSV/JSON/ZIP export
+│   └── import_playlists.py         # Backup & list import
+├── app.py                          # Entry point & Library Overview
+├── desktop.py                      # macOS window wrapper
+├── install_mac_app.sh              # macOS .app installer
+├── run.sh                          # Launcher script
 ├── .env.example
 ├── .gitignore
 └── requirements.txt

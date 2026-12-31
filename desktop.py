@@ -20,8 +20,7 @@ if sys.platform == "darwin":
 
 import webview
 
-PORT = 8501
-URL = f"http://localhost:{PORT}"
+DEFAULT_PORT = 8501
 APP_PATH = Path(__file__).parent / "app.py"
 STREAMLIT_BIN = Path(sys.executable).parent / "streamlit"
 
@@ -30,6 +29,14 @@ def is_port_in_use(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(0.25)
         return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def find_available_port(preferred: int = DEFAULT_PORT) -> int:
+    if not is_port_in_use(preferred):
+        return preferred
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
 
 
 def wait_for_server(url: str, timeout: float = 15.0) -> None:
@@ -65,10 +72,8 @@ def stop_process_group(proc: subprocess.Popen | None) -> None:
 
 
 def main() -> None:
-    if is_port_in_use(PORT):
-        raise RuntimeError(
-            f"Port {PORT} is already in use. Quit the existing Streamlit/desktop instance first."
-        )
+    port = find_available_port(DEFAULT_PORT)
+    url = f"http://localhost:{port}"
 
     env = os.environ.copy()
     env["SPOTIFY_DESKTOP"] = "1"
@@ -78,7 +83,7 @@ def main() -> None:
             str(STREAMLIT_BIN),
             "run",
             str(APP_PATH),
-            f"--server.port={PORT}",
+            f"--server.port={port}",
             "--server.headless=true",
             "--browser.gatherUsageStats=false",
         ],
@@ -89,10 +94,10 @@ def main() -> None:
     )
 
     try:
-        wait_for_server(URL)
+        wait_for_server(url)
         window = webview.create_window(
             "Spotify Library Manager",
-            URL,
+            url,
             width=1200,
             height=850,
             min_size=(900, 600),

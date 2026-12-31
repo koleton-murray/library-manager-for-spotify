@@ -1,8 +1,9 @@
 import streamlit as st
 from core.auth import get_spotify_client
-from core.library import build_playlist_options, ensure_playlists, update_playlist_count
-from core.loading import loading_task, queue_toast, run_in_batches
-from core.tracks import fetch_any_tracks
+from core.library import add_tracks, build_playlist_options, ensure_playlists
+from core.loading import loading_task, queue_toast
+from core.tracks import compare_tracks, fetch_any_tracks
+from core.ui import pluralize, render_confirmation_card
 
 sp = get_spotify_client()
 
@@ -61,43 +62,15 @@ elif st.button(f"Scan '{src_pl['name']}' → '{dest_pl['name']}'", type="primary
         dest_tracks, _ = fetch_any_tracks(sp, dest_pl)
 
         task.write(f"Comparing {len(src_tracks):,} tracks against {len(dest_tracks):,} tracks...")
-        dest_uris = {t["uri"] for t in dest_tracks}
-        dest_isrcs = {t["isrc"] for t in dest_tracks if t["isrc"]}
-        dest_norms = {t["norm_key"]: t["name"] for t in dest_tracks}
-
-        seen_src_uris = set()
-        seen_src_isrcs = set()
-
-        new_tracks = []
-        similar_tracks = []
-        exact_skipped = 0
-
-        for t in src_tracks:
-            if (
-                t["uri"] in dest_uris
-                or (t["isrc"] and t["isrc"] in dest_isrcs)
-                or t["uri"] in seen_src_uris
-                or (t["isrc"] and t["isrc"] in seen_src_isrcs)
-            ):
-                exact_skipped += 1
-                continue
-
-            seen_src_uris.add(t["uri"])
-            if t["isrc"]:
-                seen_src_isrcs.add(t["isrc"])
-
-            if t["norm_key"] in dest_norms:
-                similar_tracks.append({**t, "matched_name": dest_norms[t["norm_key"]]})
-            else:
-                new_tracks.append(t)
+        diff = compare_tracks(src_tracks, dest_tracks, dedupe_source=True)
 
         st.session_state.copy_results = {
             "src_pl": src_pl,
             "dest_pl": dest_pl,
             "src_local": src_local,
-            "new_tracks": new_tracks,
-            "similar_tracks": similar_tracks,
-            "exact_skipped": exact_skipped,
+            "new_tracks": diff["unique"],
+            "similar_tracks": diff["similar"],
+            "exact_skipped": len(diff["exact"]),
         }
         st.session_state.copy_confirming = False
 
@@ -140,7 +113,7 @@ if not tracks_to_copy:
     st.button("No tracks selected to copy", disabled=True, width="stretch", key="copy_disabled_btn")
 elif not st.session_state.copy_confirming:
     if st.button(
-        f"Copy {len(tracks_to_copy)} {'track' if len(tracks_to_copy) == 1 else 'tracks'} to '{res['dest_pl']['name']}'",
+        f"Copy {pluralize(len(tracks_to_copy), 'track')} to '{res['dest_pl']['name']}'",
         type="primary",
         width="stretch",
         key="copy_start_btn",
@@ -148,32 +121,24 @@ elif not st.session_state.copy_confirming:
         st.session_state.copy_confirming = True
         st.rerun()
 else:
-    with st.container(border=True):
-        st.warning(
-            f"Add **{len(tracks_to_copy)} track(s)** from **{res['src_pl']['name']}** "
+    if render_confirmation_card(
+        state_key="copy_confirming",
+        warning_text=(
+            f"Add **{pluralize(len(tracks_to_copy), 'track')}** from **{res['src_pl']['name']}** "
             f"to **{res['dest_pl']['name']}**?"
-        )
-        c_cancel, c_confirm = st.columns(2)
-        if c_cancel.button("Cancel", width="stretch", key="copy_cancel_btn"):
-            st.session_state.copy_confirming = False
-            st.rerun()
+        ),
+        confirm_label="Copy Tracks",
+        key_prefix="copy",
+    ):
+        uris = [t["uri"] for t in tracks_to_copy]
+        with loading_task(
+            f"Copying {pluralize(len(uris), 'track')} to '{res['dest_pl']['name']}'...",
+            done_label="Tracks copied!",
+            expanded=True,
+        ):
+            add_tracks(sp, res["dest_pl"], uris)
 
-        if c_confirm.button("Copy Tracks", type="primary", width="stretch", key="copy_confirm_btn"):
-            uris = [t["uri"] for t in tracks_to_copy]
-            with loading_task(
-                f"Copying {len(uris)} track(s) to '{res['dest_pl']['name']}'...",
-                done_label="Tracks copied!",
-                expanded=True,
-            ):
-                run_in_batches(
-                    uris,
-                    batch_size=100,
-                    action=lambda chunk: sp.playlist_add_items(res["dest_pl"]["id"], chunk),
-                    label=f"Adding tracks to '{res['dest_pl']['name']}'",
-                )
-
-            update_playlist_count(res["dest_pl"], delta=len(uris))
-            st.session_state.copy_results = None
-            st.session_state.copy_confirming = False
-            queue_toast(f"Added {len(uris)} track(s) to '{res['dest_pl']['name']}'", icon="✅")
-            st.rerun()
+        st.session_state.copy_results = None
+        st.session_state.copy_confirming = False
+        queue_toast(f"Added {pluralize(len(uris), 'track')} to '{res['dest_pl']['name']}'", icon="✅")
+        st.rerun()

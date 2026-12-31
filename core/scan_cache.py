@@ -10,6 +10,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SCAN_CACHE_PATH = PROJECT_ROOT / ".scan_cache.json"
 DEFAULT_CACHE_TTL_SECONDS = 24 * 60 * 60  # 24 hours
 
+_MEM_CACHE_SIG: tuple[int, int] | None = None
+_MEM_CACHE_DATA: dict[str, Any] = {}
+
 
 def _get_namespace() -> str:
     if st.session_state.get("demo_mode"):
@@ -19,21 +22,38 @@ def _get_namespace() -> str:
 
 
 def _load_raw_cache() -> dict[str, Any]:
-    if not SCAN_CACHE_PATH.exists():
+    global _MEM_CACHE_SIG, _MEM_CACHE_DATA
+    try:
+        stat = SCAN_CACHE_PATH.stat()
+    except OSError:
+        _MEM_CACHE_SIG = None
+        _MEM_CACHE_DATA = {}
         return {}
+    sig = (stat.st_mtime_ns, stat.st_size)
+    if _MEM_CACHE_SIG == sig:
+        return _MEM_CACHE_DATA
     try:
         data = json.loads(SCAN_CACHE_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        _MEM_CACHE_DATA = data if isinstance(data, dict) else {}
+        _MEM_CACHE_SIG = sig
+        return _MEM_CACHE_DATA
     except (OSError, json.JSONDecodeError):
+        _MEM_CACHE_SIG = None
+        _MEM_CACHE_DATA = {}
         return {}
 
 
 def _save_raw_cache(data: dict[str, Any]) -> None:
+    global _MEM_CACHE_SIG, _MEM_CACHE_DATA
     tmp_path = SCAN_CACHE_PATH.with_suffix(".json.tmp")
     try:
         tmp_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp_path, SCAN_CACHE_PATH)
+        stat = SCAN_CACHE_PATH.stat()
+        _MEM_CACHE_SIG = (stat.st_mtime_ns, stat.st_size)
+        _MEM_CACHE_DATA = data
     except OSError:
+        _MEM_CACHE_SIG = None
         if tmp_path.exists():
             try:
                 tmp_path.unlink()
@@ -213,6 +233,9 @@ def save_cached_stats(
 
 
 def clear_scan_cache_file() -> None:
+    global _MEM_CACHE_SIG, _MEM_CACHE_DATA
+    _MEM_CACHE_SIG = None
+    _MEM_CACHE_DATA = {}
     if SCAN_CACHE_PATH.exists():
         try:
             SCAN_CACHE_PATH.unlink()

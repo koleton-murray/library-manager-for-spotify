@@ -140,6 +140,52 @@ def remove_playlist_tracks_safely(sp, playlist_id, all_tracks, to_delete):
         target_pos = max(0, t["pos"] - removed_before + idx)
         sp.playlist_add_items(playlist_id, [t["uri"]], position=target_pos)
 
+def compare_tracks(
+    source_tracks: list[dict],
+    target_tracks: list[dict],
+    *,
+    dedupe_source: bool = False,
+) -> dict[str, list[dict]]:
+    """Compare source_tracks against target_tracks using URI -> ISRC -> norm_key.
+
+    Returns dict with keys: 'exact', 'similar', 'unique'.
+    """
+    target_uris = {t["uri"] for t in target_tracks}
+    target_isrcs = {t["isrc"] for t in target_tracks if t.get("isrc")}
+    target_norms = {tuple(t["norm_key"]): t["name"] for t in target_tracks}
+
+    seen_uris: set[str] = set()
+    seen_isrcs: set[str] = set()
+
+    exact: list[dict] = []
+    similar: list[dict] = []
+    unique: list[dict] = []
+
+    for t in source_tracks:
+        isrc = t.get("isrc")
+        is_exact = (
+            t["uri"] in target_uris
+            or (isrc and isrc in target_isrcs)
+            or (dedupe_source and (t["uri"] in seen_uris or (isrc and isrc in seen_isrcs)))
+        )
+        if is_exact:
+            exact.append(t)
+            continue
+
+        if dedupe_source:
+            seen_uris.add(t["uri"])
+            if isrc:
+                seen_isrcs.add(isrc)
+
+        nk = tuple(t["norm_key"])
+        if nk in target_norms:
+            similar.append({**t, "matched_name": target_norms[nk]})
+        else:
+            unique.append(t)
+
+    return {"exact": exact, "similar": similar, "unique": unique}
+
+
 def fetch_any_tracks(sp, pl, market=None):
     """Fetch tracks from either Liked Songs or a regular playlist.
 

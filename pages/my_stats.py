@@ -4,14 +4,15 @@ import html
 import pandas as pd
 import streamlit as st
 from core.auth import get_spotify_client
-from core.library import refresh_playlists, update_playlist_count
-from core.loading import loading_task, queue_toast, run_in_batches
+from core.library import add_tracks, create_playlist
+from core.loading import loading_task, queue_toast
 from core.scan_cache import (
     format_relative_time,
     get_cached_stats,
     save_cached_stats,
 )
 from core.tracks import format_duration
+from core.ui import render_page_header
 
 st.html("""
 <style>
@@ -22,11 +23,11 @@ a.sp-link:hover { text-decoration: underline; }
 
 sp = get_spotify_client()
 
-header_cols = st.columns([4, 1], vertical_alignment="center")
-with header_cols[0]:
-    st.title(":material/bar_chart: My Stats")
-with header_cols[1]:
-    refresh_clicked = st.button("↻ Refresh", width="stretch", help="Refresh the selected time range")
+refresh_clicked = render_page_header(
+    ":material/bar_chart: My Stats",
+    refresh_help="Refresh the selected time range",
+    refresh_key="stats_refresh_btn",
+)
 st.markdown(
     "Explore your most-played tracks and artists, see listening breakdowns, and save snapshots "
     "straight to a Spotify playlist."
@@ -289,20 +290,13 @@ if view_mode == "Tracks":
                 expanded=True,
             ) as task:
                 task.write("Creating playlist on Spotify...")
-                created = sp.current_user_playlist_create(
-                    name=pl_name,
+                created = create_playlist(
+                    sp,
+                    pl_name,
                     description=f"My top {len(top_tracks)} Spotify tracks ({range_label}) — saved {today}.",
                 )
                 uris = [t["uri"] for t in top_tracks if t.get("uri")]
-                run_in_batches(
-                    uris,
-                    batch_size=100,
-                    action=lambda chunk: sp.playlist_add_items(created["id"], chunk),
-                    label=f"Adding tracks to '{pl_name}'",
-                )
-                task.write("Refreshing your playlist library...")
-                refresh_playlists(sp)
-                update_playlist_count(created, new_total=len(uris))
+                add_tracks(sp, created, uris, label=f"Adding tracks to '{pl_name}'")
 
             queue_toast(f"Saved '{pl_name}' ({len(uris)} songs) to your library!", icon="✅")
             st.rerun()

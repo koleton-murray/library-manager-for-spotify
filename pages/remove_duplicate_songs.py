@@ -11,6 +11,7 @@ from core.scan_cache import (
     update_scan_status,
 )
 from core.tracks import fetch_any_tracks, find_duplicate_groups
+from core.ui import pluralize, render_confirmation_card
 
 SCAN_TYPE = "dedup"
 
@@ -61,12 +62,13 @@ def select_playlist(pl: dict, *, force_rescan: bool = False) -> None:
         st.session_state.dedup_dups = dups
 
         status = "clean" if not dups else f"{len(dups)} duplicate group{'s' if len(dups) != 1 else ''}"
+        slim_tracks = [{"pos": t["pos"], "uri": t["uri"]} for t in tracks]
         save_scan_result(
             SCAN_TYPE,
             pl["id"],
             status=status,
             track_count=len(tracks),
-            results={"tracks": tracks, "duplicates": dups},
+            results={"tracks": slim_tracks, "duplicates": dups},
         )
         saved = get_cached_scan(SCAN_TYPE, pl["id"])
         st.session_state.dedup_scanned_at = (saved or {}).get("scanned_at")
@@ -175,45 +177,45 @@ if not st.session_state.dedup_confirming or not to_delete:
         else:
             st.button("Select tracks above to remove", disabled=True, width="stretch", key="dedup_disabled_btn")
 else:
-    with st.container(border=True):
-        st.warning(f"Remove **{len(to_delete)} track(s)** from **{pl['name']}**?")
+    def _render_delete_list():
         for t in to_delete:
             extra = "" if is_liked else f" — Track #{t['pos'] + 1}"
             st.markdown(f"- **{t['name']}** ({t['album']}){extra}")
 
-        c_cancel, c_confirm = st.columns(2)
-        with c_cancel:
-            if st.button("Cancel", width="stretch", key="dedup_cancel_btn"):
-                st.session_state.dedup_confirming = False
-                st.rerun()
-        with c_confirm:
-            confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
-            if st.button(confirm_label, type="primary", width="stretch", key="dedup_confirm_btn"):
-                with loading_task(
-                    f"Removing {len(to_delete)} track(s)...",
-                    done_label="Tracks removed!",
-                    expanded=True,
-                ) as task:
-                    if not is_liked:
-                        task.write(f"Updating '{pl['name']}' on Spotify...")
-                    remove_tracks(sp, pl, to_delete, all_tracks=tracks)
+    confirm_label = "Remove Track" if len(to_delete) == 1 else "Remove Tracks"
+    if render_confirmation_card(
+        state_key="dedup_confirming",
+        warning_text=f"Remove **{pluralize(len(to_delete), 'track')}** from **{pl['name']}**?",
+        confirm_label=confirm_label,
+        key_prefix="dedup",
+        details_fn=_render_delete_list,
+    ):
+        with loading_task(
+            f"Removing {pluralize(len(to_delete), 'track')}...",
+            done_label="Tracks removed!",
+            expanded=True,
+        ) as task:
+            if not is_liked:
+                task.write(f"Updating '{pl['name']}' on Spotify...")
+            remove_tracks(sp, pl, to_delete, all_tracks=tracks)
 
-                    task.write("Refreshing playlist...")
-                    refreshed, _ = fetch_any_tracks(sp, pl)
-                    refreshed_dups = find_duplicate_groups(refreshed)
-                    st.session_state.dedup_tracks = refreshed
-                    st.session_state.dedup_dups = refreshed_dups
+            task.write("Refreshing playlist...")
+            refreshed, _ = fetch_any_tracks(sp, pl)
+            refreshed_dups = find_duplicate_groups(refreshed)
+            st.session_state.dedup_tracks = refreshed
+            st.session_state.dedup_dups = refreshed_dups
 
-                update_playlist_count(pl, new_total=len(refreshed), invalidate_scans=False)
-                save_scan_result(
-                    SCAN_TYPE,
-                    pl["id"],
-                    status=f"removed {len(to_delete)}",
-                    track_count=len(refreshed),
-                    results={"tracks": refreshed, "duplicates": refreshed_dups},
-                )
-                saved = get_cached_scan(SCAN_TYPE, pl["id"])
-                st.session_state.dedup_scanned_at = (saved or {}).get("scanned_at")
-                st.session_state.dedup_confirming = False
-                queue_toast(f"Removed {len(to_delete)} track(s) from '{pl['name']}'", icon="✅")
-                st.rerun()
+        update_playlist_count(pl, new_total=len(refreshed), invalidate_scans=False)
+        slim_refreshed = [{"pos": t["pos"], "uri": t["uri"]} for t in refreshed]
+        save_scan_result(
+            SCAN_TYPE,
+            pl["id"],
+            status=f"removed {len(to_delete)}",
+            track_count=len(refreshed),
+            results={"tracks": slim_refreshed, "duplicates": refreshed_dups},
+        )
+        saved = get_cached_scan(SCAN_TYPE, pl["id"])
+        st.session_state.dedup_scanned_at = (saved or {}).get("scanned_at")
+        st.session_state.dedup_confirming = False
+        queue_toast(f"Removed {pluralize(len(to_delete), 'track')} from '{pl['name']}'", icon="✅")
+        st.rerun()
