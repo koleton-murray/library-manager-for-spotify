@@ -179,19 +179,66 @@ def update_scan_status(scan_type: str, playlist_id: str, status: str) -> None:
 
 
 def invalidate_playlist_scans(playlist_id: str) -> None:
-    """Drop cached per-page scans for a playlist whose tracks were modified."""
+    """Drop cached per-page scans and track lists for a playlist whose tracks were modified."""
     data = _load_raw_cache()
     ns = _get_namespace()
-    scans_by_type = (data.get(ns) or {}).get("scans")
-    if not isinstance(scans_by_type, dict):
+    ns_bucket = data.get(ns)
+    if not isinstance(ns_bucket, dict):
         return
     changed = False
-    for scan_bucket in scans_by_type.values():
-        if isinstance(scan_bucket, dict) and playlist_id in scan_bucket:
-            scan_bucket.pop(playlist_id, None)
-            changed = True
+    scans_by_type = ns_bucket.get("scans")
+    if isinstance(scans_by_type, dict):
+        for scan_bucket in scans_by_type.values():
+            if isinstance(scan_bucket, dict) and playlist_id in scan_bucket:
+                scan_bucket.pop(playlist_id, None)
+                changed = True
+    track_lists = ns_bucket.get("track_lists")
+    if isinstance(track_lists, dict) and playlist_id in track_lists:
+        track_lists.pop(playlist_id, None)
+        changed = True
     if changed:
         _save_raw_cache(data)
+
+
+# --- Track List Cache (used by Remove Songs) ---
+
+
+def get_cached_tracks(
+    playlist_id: str,
+    *,
+    ttl: int = DEFAULT_CACHE_TTL_SECONDS,
+) -> dict[str, Any] | None:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    entry = ((data.get(ns) or {}).get("track_lists") or {}).get(playlist_id)
+    if not isinstance(entry, dict):
+        return None
+    if not _is_fresh(entry.get("scanned_at"), ttl):
+        return None
+    if not isinstance(entry.get("tracks"), list):
+        return None
+    return entry
+
+
+def save_cached_tracks(
+    playlist_id: str,
+    tracks: list[dict],
+    *,
+    total: int,
+    complete: bool,
+) -> float:
+    data = _load_raw_cache()
+    ns = _get_namespace()
+    scanned_at = time.time()
+    track_lists = data.setdefault(ns, {}).setdefault("track_lists", {})
+    track_lists[playlist_id] = {
+        "tracks": tracks,
+        "total": max(0, int(total)),
+        "complete": bool(complete),
+        "scanned_at": scanned_at,
+    }
+    _save_raw_cache(data)
+    return scanned_at
 
 
 # --- My Stats Cache ---

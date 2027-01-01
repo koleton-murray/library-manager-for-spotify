@@ -20,6 +20,7 @@ A **macOS-first** desktop app for cleaning, organizing, backing up, and explorin
 - **Remove Shared Songs:** Strip tracks from one playlist if they already exist in another, leaving only the unique tracks behind.
 
 ### Single Playlist
+- **Remove Songs:** Browse any playlist or Liked Songs newest-first with 24-hour local caching, search/filter, and batch-remove selected tracks.
 - **Remove Duplicate Songs:** Detect exact duplicates and similar versions (remasters, singles, deluxe editions) inside any playlist or Liked Songs. Remembers recently scanned playlists so you can pick up where you left off, with options to rescan or mark playlists as reviewed.
 - **Remove Unavailable Songs:** Scan any playlist or Liked Songs for grayed-out, delisted, or region-restricted tracks and clear them out cleanly.
 
@@ -164,6 +165,7 @@ To completely remove the project, delete the cloned `spotify-library-manager` fo
 │   ├── sync_liked_songs.py         # Liked Songs mirror
 │   ├── copy_songs.py               # Copy unique tracks
 │   ├── remove_shared_songs.py      # Remove overlapping tracks
+│   ├── remove_songs.py             # Browse & batch-remove tracks
 │   ├── remove_duplicate_songs.py   # Duplicate track cleaner
 │   ├── remove_unavailable_songs.py # Unavailable track cleaner
 │   ├── manage_playlists.py         # Edit & delete playlists

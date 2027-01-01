@@ -42,6 +42,30 @@ _TRACK_FIELDS = (
 _PLAYLIST_ITEMS_FIELDS = f"items(added_at,track({_TRACK_FIELDS}),item({_TRACK_FIELDS}))"
 
 
+def _build_track_dict(item: dict, pos: int) -> dict | None:
+    t = item.get("track") or item.get("item")
+    if not t or t.get("is_local") or not t.get("uri"):
+        return None
+    artist = t["artists"][0]["name"] if t.get("artists") else "Unknown"
+    raw_added_at = item.get("added_at") or ""
+    return {
+        "pos": pos,
+        "id": t.get("id"),
+        "uri": t["uri"],
+        "name": t["name"],
+        "artist": artist,
+        "album": t["album"]["name"] if t.get("album") else "Unknown",
+        "release_date": t["album"]["release_date"] if t.get("album") else "",
+        "duration": format_duration(t.get("duration_ms", 0)),
+        "added_at": raw_added_at[:10],
+        "added_at_ts": raw_added_at,
+        "isrc": t.get("external_ids", {}).get("isrc"),
+        "is_playable": t.get("is_playable", True),
+        "restrictions": t.get("restrictions"),
+        "norm_key": (normalize_title(t["name"]), artist.lower()),
+    }
+
+
 def fetch_playlist_tracks(sp, playlist_id, market=None):
     tracks = []
     local_skipped = 0
@@ -66,56 +90,40 @@ def fetch_playlist_tracks(sp, playlist_id, market=None):
             if t.get("is_local") or not t.get("uri"):
                 local_skipped += 1
                 continue
-            artist = t["artists"][0]["name"] if t.get("artists") else "Unknown"
-            tracks.append({
-                "pos": offset + i,
-                "id": t.get("id"),
-                "uri": t["uri"],
-                "name": t["name"],
-                "artist": artist,
-                "album": t["album"]["name"] if t.get("album") else "Unknown",
-                "release_date": t["album"]["release_date"] if t.get("album") else "",
-                "duration": format_duration(t.get("duration_ms", 0)),
-                "added_at": (item.get("added_at") or "")[:10],
-                "isrc": t.get("external_ids", {}).get("isrc"),
-                "is_playable": t.get("is_playable", True),
-                "restrictions": t.get("restrictions"),
-                "norm_key": (normalize_title(t["name"]), artist.lower()),
-            })
+            parsed = _build_track_dict(item, offset + i)
+            if parsed:
+                tracks.append(parsed)
         offset += 100
     return tracks, local_skipped
+
+
+def fetch_liked_tracks_page(sp, *, offset=0, limit=50, market=None):
+    """Fetch a single page of Liked Songs (already ordered newest-first by Spotify).
+
+    Returns (tracks, total).
+    """
+    kwargs = {"limit": limit, "offset": offset}
+    if market:
+        kwargs["market"] = market
+    res = sp.current_user_saved_tracks(**kwargs)
+    items = res.get("items", [])
+    total = res.get("total", offset + len(items))
+    tracks = []
+    for i, item in enumerate(items):
+        parsed = _build_track_dict(item, offset + i)
+        if parsed:
+            tracks.append(parsed)
+    return tracks, total
+
 
 def fetch_liked_tracks(sp, market=None):
     tracks = []
     offset = 0
     while True:
-        kwargs = {"limit": 50, "offset": offset}
-        if market:
-            kwargs["market"] = market
-        res = sp.current_user_saved_tracks(**kwargs)
-        items = res.get("items", [])
-        if not items:
+        page, _ = fetch_liked_tracks_page(sp, offset=offset, limit=50, market=market)
+        if not page:
             break
-        for i, item in enumerate(items):
-            t = item.get("track") or item.get("item")
-            if not t or t.get("is_local") or not t.get("uri"):
-                continue
-            artist = t["artists"][0]["name"] if t.get("artists") else "Unknown"
-            tracks.append({
-                "pos": offset + i,
-                "id": t.get("id"),
-                "uri": t["uri"],
-                "name": t["name"],
-                "artist": artist,
-                "album": t["album"]["name"] if t.get("album") else "Unknown",
-                "release_date": t["album"]["release_date"] if t.get("album") else "",
-                "duration": format_duration(t.get("duration_ms", 0)),
-                "added_at": (item.get("added_at") or "")[:10],
-                "isrc": t.get("external_ids", {}).get("isrc"),
-                "is_playable": t.get("is_playable", True),
-                "restrictions": t.get("restrictions"),
-                "norm_key": (normalize_title(t["name"]), artist.lower()),
-            })
+        tracks.extend(page)
         offset += 50
     return tracks
 

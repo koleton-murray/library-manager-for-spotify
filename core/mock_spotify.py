@@ -89,9 +89,14 @@ class MockSpotifyClient:
         return {"items": self._playlists[offset:offset + limit], "total": len(self._playlists), "next": None}
 
     def current_user_saved_tracks(self, limit=20, offset=0, **kwargs):
-        items = [{"track": t} for t in self._tracks[offset:offset + limit]]
-        return {"items": items, "total": 142, "next": None}
+        items = [
+            {"track": t, "added_at": f"2026-12-{max(1, 30 - (offset + i)):02d}T18:00:00Z"}
+            for i, t in enumerate(self._tracks[offset:offset + limit])
+        ]
+        return {"items": items, "total": len(self._tracks), "next": None}
 
+    def current_user_saved_tracks_delete(self, tracks=None):
+        return None
 
     def current_user_top_tracks(self, limit=20, offset=0, time_range="medium_term"):
         return {"items": self._tracks[offset:offset + limit], "total": len(self._tracks), "next": None}
@@ -100,7 +105,10 @@ class MockSpotifyClient:
         return {"items": self._artists[offset:offset + limit], "total": len(self._artists), "next": None}
 
     def playlist_items(self, playlist_id, limit=100, offset=0, **kwargs):
-        items = [{"track": t} for t in self._tracks[offset:offset + limit]]
+        items = [
+            {"track": t, "added_at": f"2026-12-{min(28, offset + i + 1):02d}T12:00:00Z"}
+            for i, t in enumerate(self._tracks[offset:offset + limit])
+        ]
         return {"items": items, "total": len(self._tracks), "next": None}
 
     def next(self, result):

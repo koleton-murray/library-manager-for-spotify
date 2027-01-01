@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from core import scan_cache
 from core.library import build_playlist_options, create_playlist, update_playlist_count
 from core.mock_spotify import MockSpotifyClient
-from core.tracks import compare_tracks
+from core.tracks import compare_tracks, fetch_liked_tracks_page
 from core.ui import format_visibility, pluralize
 from desktop import find_available_port
 
@@ -17,6 +17,7 @@ PAGES = [
     "pages/sync_liked_songs.py",
     "pages/copy_songs.py",
     "pages/remove_shared_songs.py",
+    "pages/remove_songs.py",
     "pages/remove_duplicate_songs.py",
     "pages/remove_unavailable_songs.py",
     "pages/manage_playlists.py",
@@ -81,6 +82,22 @@ class CoreHelpersTests(unittest.TestCase):
         }
         created = create_playlist(sp, "AAA Fresh Playlist", description="Test")
         self.assertEqual(st.session_state["playlists"][0]["id"], created["id"])
+
+    def test_track_list_cache_and_liked_page_fetch(self) -> None:
+        sp = MockSpotifyClient()
+        page1, total = fetch_liked_tracks_page(sp, offset=0, limit=5)
+        self.assertEqual(len(page1), 5)
+        self.assertEqual(total, len(sp._tracks))
+        self.assertTrue(page1[0]["added_at"])
+
+        scan_cache.save_cached_tracks("pl_test", page1, total=total, complete=False)
+        cached = scan_cache.get_cached_tracks("pl_test")
+        self.assertIsNotNone(cached)
+        self.assertEqual(len(cached["tracks"]), 5)
+        self.assertFalse(cached["complete"])
+
+        scan_cache.invalidate_playlist_scans("pl_test")
+        self.assertIsNone(scan_cache.get_cached_tracks("pl_test"))
 
     def test_ui_and_desktop_helpers(self) -> None:
         self.assertEqual(pluralize(1, "track"), "1 track")

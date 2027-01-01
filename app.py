@@ -58,6 +58,7 @@ sync_liked_songs_page = st.Page("pages/sync_liked_songs.py", title="Sync Liked S
 copy_songs_page = st.Page("pages/copy_songs.py", title="Copy Songs", icon=":material/content_copy:")
 remove_shared_songs_page = st.Page("pages/remove_shared_songs.py", title="Remove Shared Songs", icon=":material/playlist_remove:")
 
+remove_songs_page = st.Page("pages/remove_songs.py", title="Remove Songs", icon=":material/delete_sweep:")
 remove_duplicate_songs_page = st.Page("pages/remove_duplicate_songs.py", title="Remove Duplicate Songs", icon=":material/filter_none:")
 remove_unavailable_songs_page = st.Page("pages/remove_unavailable_songs.py", title="Remove Unavailable Songs", icon=":material/music_off:")
 
@@ -75,6 +76,7 @@ TOOL_GROUPS = {
         (remove_shared_songs_page, "Remove songs from one playlist if they already exist in another—leaving only the unique tracks behind."),
     ],
     "Single Playlist": [
+        (remove_songs_page, "Browse any playlist or Liked Songs newest-first and batch-remove tracks."),
         (remove_duplicate_songs_page, "Find and remove duplicate tracks in any playlist."),
         (remove_unavailable_songs_page, "Clear out grayed-out or region-restricted songs from any playlist."),
     ],
@@ -217,7 +219,7 @@ pg = st.navigation({
     ],
     "Insights": [my_stats_page],
     "Between Playlists": [sync_liked_songs_page, copy_songs_page, remove_shared_songs_page],
-    "Single Playlist": [remove_duplicate_songs_page, remove_unavailable_songs_page],
+    "Single Playlist": [remove_songs_page, remove_duplicate_songs_page, remove_unavailable_songs_page],
     "Manage & Backup": [manage_playlists_page, export_playlists_page, import_playlists_page],
 })
 
