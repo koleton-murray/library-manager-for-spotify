@@ -31,7 +31,7 @@ from core.ui import render_page_header
 ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
 
 st.set_page_config(
-    page_title="Spotify Library Manager",
+    page_title="Library Manager for Spotify",
     page_icon=Image.open(ICON_PATH).resize((64, 64)),
     layout="centered",
     initial_sidebar_state="expanded",
@@ -266,7 +266,7 @@ st.html(
             max-height: none !important;
         }}
         [data-testid="stSidebarHeader"]::after {{
-            content: "Spotify Library Manager";
+            content: "Library Manager for Spotify";
             font-size: 1.05rem;
             font-weight: 700;
             line-height: 1.2;
@@ -299,7 +299,7 @@ st.html(
         <div id="slm-brand-toggle" title="Open sidebar"
             style="display:flex; align-items:center; gap:8px; font-weight:700; font-size:1.05rem; cursor:pointer; user-select:none;">
             <img src="{SMALL_ICON_URI}" width="22" height="22" style="width:22px; height:22px; border-radius:4px; display:block;" />
-            <span>Spotify Library Manager</span>
+            <span>Library Manager for Spotify</span>
         </div>
         <div style="display:flex; align-items:center; gap:8px; font-size:0.9rem; opacity:0.85;">
             {nav_avatar}

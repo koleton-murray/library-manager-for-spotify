@@ -2,9 +2,9 @@
 set -e
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_PATH="/Applications/Spotify Library Manager.app"
+APP_PATH="/Applications/Library Manager for Spotify.app"
 ICON_SRC="$PROJECT_DIR/assets/icon.png"
-ICONSET="/tmp/SpotifyLibraryManager.iconset"
+ICONSET="/tmp/LibraryManagerForSpotify.iconset"
 
 echo "1. Setting up Python environment..."
 if [ ! -d "$PROJECT_DIR/.venv" ]; then
@@ -36,11 +36,11 @@ cat <<'EOF' > "$APP_PATH/Contents/Info.plist"
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Spotify Library Manager</string>
+    <string>Library Manager for Spotify</string>
     <key>CFBundleDisplayName</key>
-    <string>Spotify Library Manager</string>
+    <string>Library Manager for Spotify</string>
     <key>CFBundleIdentifier</key>
-    <string>com.local.spotify-library-manager</string>
+    <string>com.local.library-manager-for-spotify</string>
     <key>CFBundleVersion</key>
     <string>1.0</string>
     <key>CFBundleExecutable</key>
@@ -66,4 +66,4 @@ if [ -f "$ICON_SRC" ]; then
 fi
 
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_PATH"
-echo "Done! You can now open 'Spotify Library Manager' from Applications or drag it to your Dock."
+echo "Done! You can now open 'Library Manager for Spotify' from Applications or drag it to your Dock."

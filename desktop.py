@@ -14,7 +14,7 @@ if sys.platform == "darwin":
         bundle = NSBundle.mainBundle()
         info = bundle.localizedInfoDictionary() or bundle.infoDictionary()
         if info:
-            info["CFBundleName"] = "Spotify Library Manager"
+            info["CFBundleName"] = "Library Manager for Spotify"
     except ImportError:
         pass
 
@@ -96,7 +96,7 @@ def main() -> None:
     try:
         wait_for_server(url)
         window = webview.create_window(
-            "Spotify Library Manager",
+            "Library Manager for Spotify",
             url,
             width=1200,
             height=850,

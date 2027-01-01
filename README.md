@@ -1,10 +1,12 @@
 <p align="center">
-  <img src="assets/icon.png" alt="Spotify Library Manager Icon" width="120" />
+  <img src="assets/icon.png" alt="Library Manager for Spotify Icon" width="120" />
 </p>
 
-# Spotify Library Manager
+# Library Manager for Spotify
 
 A **macOS-first** desktop app for cleaning, organizing, backing up, and exploring your Spotify library via the Spotify Web API. Built with Streamlit and packaged as a native macOS app with a one-command installer; Windows and Linux are supported via a manual browser-based Python setup.
+
+*This is an independent, open-source project built with the Spotify Web API. It is not affiliated with, endorsed by, or sponsored by Spotify.*
 
 ## Features
 
@@ -40,7 +42,7 @@ A **macOS-first** desktop app for cleaning, organizing, backing up, and explorin
 2. Fill in the app details:
    - **App name:**
      ```text
-     Spotify Library Manager
+     Library Manager for Spotify
      ```
    - **App description:**
      ```text
@@ -56,8 +58,8 @@ A **macOS-first** desktop app for cleaning, organizing, backing up, and explorin
 
 ### 2. Clone the Repository
 ```bash
-git clone https://github.com/koleton-murray/spotify-library-manager.git
-cd spotify-library-manager
+git clone https://github.com/koleton-murray/library-manager-for-spotify.git
+cd library-manager-for-spotify
 ```
 *(No manual `.env` setup needed—on first launch, the app will prompt you to paste your **Client ID** and **Client Secret** directly into the UI and save them locally to `.env`. You can still copy `.env.example` to `.env` manually if you prefer.)*
 
@@ -69,7 +71,7 @@ Run the one-time installer script:
 chmod +x install_mac_app.sh
 ./install_mac_app.sh
 ```
-This sets up `.venv`, installs dependencies, generates the app icon from `assets/icon.png`, and creates **`/Applications/Spotify Library Manager.app`** wrapped in a native macOS window (`pywebview`).
+This sets up `.venv`, installs dependencies, generates the app icon from `assets/icon.png`, and creates **`/Applications/Library Manager for Spotify.app`** wrapped in a native macOS window (`pywebview`).
 
 - Launch it from **Applications**, **Spotlight**, or drag it to your **Dock**.
 - Quit cleanly anytime with `Cmd + Q` (this automatically stops the background Streamlit server).
@@ -127,20 +129,20 @@ Spotify Development Mode apps enforce a strict rolling 24-hour API quota (counte
 To remove the macOS app wrapper, unpin it from the Dock, and clear your local Spotify credentials and caches, run this from the project folder:
 
 ```bash
-rm -rf "/Applications/Spotify Library Manager.app" .env .cache .scan_cache.json .rate_limit_reset
+rm -rf "/Applications/Library Manager for Spotify.app" .env .cache .scan_cache.json .rate_limit_reset
 python3 -c '
 import plistlib, subprocess
 raw = subprocess.check_output(["defaults", "export", "com.apple.dock", "-"])
 data = plistlib.loads(raw)
 data["persistent-apps"] = [
     app for app in data.get("persistent-apps", [])
-    if app.get("tile-data", {}).get("file-label") != "Spotify Library Manager"
+    if app.get("tile-data", {}).get("file-label") != "Library Manager for Spotify"
 ]
 subprocess.run(["defaults", "import", "com.apple.dock", "-"], input=plistlib.dumps(data), check=True)
 ' && killall Dock
 ```
 
-To completely remove the project, delete the cloned `spotify-library-manager` folder afterward (this also removes `.venv`).
+To completely remove the project, delete the cloned `library-manager-for-spotify` folder afterward (this also removes `.venv`).
 
 ---
 
