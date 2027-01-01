@@ -20,12 +20,12 @@ A **macOS-first** desktop app for cleaning, organizing, backing up, and explorin
 - **Remove Shared Songs:** Strip tracks from one playlist if they already exist in another, leaving only the unique tracks behind.
 
 ### Single Playlist
+- **Playlist Details:** Edit playlist names and descriptions, view each playlist's Public/Private status, or filter and bulk-delete empty and unwanted playlists.
 - **Remove Songs:** Browse any playlist or Liked Songs newest-first with 24-hour local caching, search/filter, and batch-remove selected tracks.
 - **Remove Duplicate Songs:** Detect exact duplicates and similar versions (remasters, singles, deluxe editions) inside any playlist or Liked Songs. Remembers recently scanned playlists so you can pick up where you left off, with options to rescan or mark playlists as reviewed.
 - **Remove Unavailable Songs:** Scan any playlist or Liked Songs for grayed-out, delisted, or region-restricted tracks and clear them out cleanly.
 
-### Manage & Backup
-- **Manage Playlists:** Edit playlist names and descriptions, view each playlist's Public/Private status, or filter and bulk-delete empty and unwanted playlists.
+### Backup
 - **Export Playlists:** Back up one or more playlists to CSV or JSON (automatically bundled into a ZIP for multiple playlists), saving straight to your Downloads folder in the macOS app or downloading normally in your browser.
 - **Import Playlists:** Restore a playlist from a CSV or JSON backup or paste a list of songs to match on Spotify—create and populate a new playlist in one click, or add only the missing songs to an existing playlist.
 

@@ -16,7 +16,7 @@ from core.ui import format_visibility, pluralize, render_confirmation_card, rend
 sp = get_spotify_client()
 user = get_current_user(sp)
 
-if render_page_header(":material/tune: Manage Playlists", refresh_key="manage_refresh_btn"):
+if render_page_header(":material/tune: Playlist Details", refresh_key="manage_refresh_btn"):
     with loading_task("Refreshing your playlists...", done_label="Playlists refreshed") as task:
         task.write("Fetching latest playlists from Spotify...")
         refresh_playlists(sp)
@@ -34,7 +34,7 @@ if not owned_playlists:
     st.info("No owned playlists found.")
     st.stop()
 
-tab_details, tab_cleanup = st.tabs(["Playlist Details", "Cleanup & Delete"])
+tab_details, tab_cleanup = st.tabs(["Edit Details", "Cleanup & Delete"])
 
 # --- Tab 1: Playlist Details ---
 with tab_details:

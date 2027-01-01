@@ -62,7 +62,7 @@ remove_songs_page = st.Page("pages/remove_songs.py", title="Remove Songs", icon=
 remove_duplicate_songs_page = st.Page("pages/remove_duplicate_songs.py", title="Remove Duplicate Songs", icon=":material/filter_none:")
 remove_unavailable_songs_page = st.Page("pages/remove_unavailable_songs.py", title="Remove Unavailable Songs", icon=":material/music_off:")
 
-manage_playlists_page = st.Page("pages/manage_playlists.py", title="Manage Playlists", icon=":material/tune:")
+manage_playlists_page = st.Page("pages/manage_playlists.py", title="Playlist Details", icon=":material/tune:")
 export_playlists_page = st.Page("pages/export_playlists.py", title="Export Playlists", icon=":material/download:")
 import_playlists_page = st.Page("pages/import_playlists.py", title="Import Playlists", icon=":material/upload:")
 
@@ -76,12 +76,12 @@ TOOL_GROUPS = {
         (remove_shared_songs_page, "Remove songs from one playlist if they already exist in another—leaving only the unique tracks behind."),
     ],
     "Single Playlist": [
+        (manage_playlists_page, "Edit playlist names and descriptions, or clean up empty and unwanted playlists."),
         (remove_songs_page, "Browse any playlist or Liked Songs newest-first and batch-remove tracks."),
         (remove_duplicate_songs_page, "Find and remove duplicate tracks in any playlist."),
         (remove_unavailable_songs_page, "Clear out grayed-out or region-restricted songs from any playlist."),
     ],
-    "Manage & Backup": [
-        (manage_playlists_page, "Edit playlist names and descriptions, or clean up empty and unwanted playlists."),
+    "Backup": [
         (export_playlists_page, "Back up playlists to CSV or JSON files (bundles into a ZIP for multiple playlists)."),
         (import_playlists_page, "Restore a playlist from a CSV/JSON backup or paste a list of songs to match and import."),
     ],
@@ -219,8 +219,8 @@ pg = st.navigation({
     ],
     "Insights": [my_stats_page],
     "Between Playlists": [sync_liked_songs_page, copy_songs_page, remove_shared_songs_page],
-    "Single Playlist": [remove_songs_page, remove_duplicate_songs_page, remove_unavailable_songs_page],
-    "Manage & Backup": [manage_playlists_page, export_playlists_page, import_playlists_page],
+    "Single Playlist": [manage_playlists_page, remove_songs_page, remove_duplicate_songs_page, remove_unavailable_songs_page],
+    "Backup": [export_playlists_page, import_playlists_page],
 })
 
 # --- Global Top Bar & Sidebar Styling (appears on every page) ---
