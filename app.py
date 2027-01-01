@@ -169,7 +169,8 @@ def home_page():
 
     st.divider()
     st.info(
-        "**Note:** Spotify enforces a strict 24-hour API rate limit for personal apps. "
+        "**Note:** Spotify enforces a strict 24-hour API quota for personal apps "
+        "(a rolling 24-hour window from your API activity rather than a midnight reset). "
         "Use the app carefully—avoid rapid clicking or refreshing repeatedly to stay under the limit.",
         icon="ℹ️",
     )

@@ -94,7 +94,7 @@ The first time you run the app, a browser window will open to authorize your Spo
 ---
 
 ## Local Caching, Rate Limits & Demo Mode
-Spotify Development Mode apps enforce a strict rolling 24-hour API quota. To keep API usage minimal:
+Spotify Development Mode apps enforce a strict rolling 24-hour API quota (counted from your API activity rather than resetting at midnight). To keep API usage minimal:
 - **24-hour local disk cache (`.scan_cache.json`):** Library Overview, My Stats (per time range), and Duplicate/Unavailable scan results are cached locally across page switches and app restarts. Track counts, playlist renames, and deletions update the cache in place so you don't burn extra API calls, and you can manually sync anytime with **↻ Refresh** or **↻ Rescan**.
 - **Demo Mode fallback:** If you hit a `429` rate limit (or skip login), the app offers **Demo Mode** with sample data, a live reset countdown banner, and a **Retry Connection** button.
 
